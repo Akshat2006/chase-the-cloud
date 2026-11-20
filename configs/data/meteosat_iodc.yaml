@@ -1,0 +1,59 @@
+# Real data (Milestone 1+). Meteosat-9 SEVIRI IODC, 45.5E, 15-min.
+name: meteosat_iodc
+collection_id: "EO:EUM:DAT:MSG:HRSEVIRI-IODC"   # verified 2026-11-01 (public browse API); platform MSG2 = Meteosat-9
+channels: [IR_108, WV_062, WV_073, IR_120]       # IR_108 is the target
+dt_min: 15
+sat_lon: 45.5
+
+paths:
+  raw: data/raw/meteosat_iodc          # transient (.nat or tailored files; deleted after conversion)
+  interim: data/interim/meteosat_iodc  # one regridded .npz per 15-min slot
+  zarr: data/zarr/meteosat_iodc        # monthly stores: YYYY-MM.zarr
+
+download:
+  mode: tailor                  # tailor (server-side crop, 15 MB/scan) | native (271 MB full disk, stream+crop+delete)
+  search_page_size: 100
+  max_retries: 5                # for HTTP 429/5xx/connection errors; licence errors stop at once
+  tailor_workers: 3             # customisations run in parallel (each takes ~2 min server-side)
+  tailor_chain:                 # verified 2026-11-20: 4 bands, NetCDF4, ~15 MB, ~106 s per scan
+    product: HRSEVIRI
+    format: netcdf4
+    roi: {NSWE: [30.0, 3.0, 63.0, 97.0]}       # grid + 2 deg margin
+    filter: {bands: [channel_5, channel_6, channel_9, channel_10]}   # WV_062, WV_073, IR_108, IR_120
+  tailored_netcdf:              # verified 2026-11-20 vs native route, same scan: IR_108 MAE 0.02 K
+    var_map: {IR_108: channel_9, WV_062: channel_5, WV_073: channel_6, IR_120: channel_10}
+    # values are effective radiances (fill -1000); pixel centres placed on the SEVIRI lattice at
+    # (kx0 + i) * 3000.403 m, (ky0 + j) * 3000.403 m. Fitted for the ROI above; change the ROI -> re-verify.
+    lattice: {kx0: 537, ky0: 104, nx: 1011, ny: 919}
+
+storage:
+  dtype: uint16                 # Tb stored as (Tb - 180 K) * 100 -> 0.01 K precision, 0 = missing
+  chunks_time: 96
+grid:
+  lon: [65.0, 95.0]
+  lat: [5.0, 28.0]
+  res_deg: 0.1
+  pixel_km: 11.0
+eval_tile: {lon: [74.0, 86.8], lat: [8.0, 20.8]}  # 128x128, contains Wayanad + Michaung landfall
+normalise: {clip_k: [180.0, 320.0], center_k: 250.0, scale_k: 40.0}
+
+# Splits: inclusive date ranges (UTC). min_gap_days enforced by tests/test_split_leakage.py.
+min_gap_days: 1
+splits:
+  train:
+    ranges:
+      - ["2022-07-01", "2022-09-30"]
+      - ["2023-06-01", "2023-09-30"]
+      - ["2024-06-01", "2024-09-30"]
+    exclude:
+      - ["2024-07-25", "2024-08-05"]   # Wayanad case-study buffer
+  val:
+    ranges: [["2025-06-01", "2025-07-31"]]
+  test:
+    ranges: [["2025-08-02", "2025-09-30"]]   # starts 2 Aug: >=1 day gap after Val
+  case_wayanad:
+    ranges: [["2024-07-29", "2024-07-31"]]
+  case_michaung:
+    ranges: [["2023-12-02", "2023-12-05"]]
+debug_only:
+  pilot: [["2025-07-01", "2025-07-07"]]      # preprocessing debugging; never trained on

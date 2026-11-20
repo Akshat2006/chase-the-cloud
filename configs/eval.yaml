@@ -1,0 +1,17 @@
+# Shared evaluation harness settings (brief Section 7). All metrics on un-normalised Tb (K).
+thresholds_k: [235.0, 220.0]
+fss_km: [10.0, 30.0, 50.0]      # 1 / 3 / 5 px at 10 km/px (brief's 4 km is sub-pixel on the 0.1 deg grid)
+prob_threshold_k: 235.0         # reliability diagram / Brier / conformal target
+n_members: 8                    # generative models; deterministic ones return 1
+reliability_bins: 10
+summary_leads_min: [15, 60, 120, 180]
+
+ci:
+  threshold_k: 235.0
+  min_area_px: 4
+  dilate_px: 2                  # tolerance around advected context objects
+  radius_km: 30.0
+  time_tol_min: 30
+
+rain:                           # Milestone 1b (IMERG); unused on synthetic
+  method: null                  # Tb->rain power law fitted against IMERG on Train (coefficients TBD)

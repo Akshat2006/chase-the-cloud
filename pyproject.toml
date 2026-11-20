@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctc"
+version = "0.1.0"
+description = "Chase the Cloud: generative nowcasting of monsoon convection from geostationary IR imagery (Meteosat IODC)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pysteps>=1.10",
+    "opencv-python-headless>=4.8",
+    "matplotlib>=3.8",
+    "pyyaml>=6",
+    "xarray>=2024.1",
+    "zarr>=2.16",
+    "h5py>=3.10",
+    "pandas>=2.1",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# Milestone 2+ (install torch matching your CUDA separately; RTX 50xx needs a cu128 build)
+models = ["torch>=2.4"]
+# Milestone 1+ real-data tooling
+data = ["eumdac", "satpy", "pyresample", "cdsapi", "earthaccess", "herbie-data", "netCDF4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]

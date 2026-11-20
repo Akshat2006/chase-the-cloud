@@ -1,0 +1,54 @@
+# On Windows run with `mingw32-make <target>`; on Linux/Kaggle plain `make <target>`.
+ifeq ($(OS),Windows_NT)
+PYTHON ?= .venv/python.exe
+else
+PYTHON ?= .venv/bin/python
+endif
+
+.PHONY: setup test synth eval-synth download-meteosat-dry download-meteosat download-static preprocess gif eval-pilot download-env download-rain train eval
+
+setup:
+	$(PYTHON) -m pip install -e ".[dev]"
+
+test:
+	$(PYTHON) -m pytest
+
+synth:
+	$(PYTHON) -m ctc.data.synthetic --config configs/data/synthetic.yaml --out data/synthetic
+
+eval-synth:
+	$(PYTHON) -m ctc.eval.run_eval --model persistence,optflow --data synthetic --split test
+
+# ---- Milestone 1: Meteosat IODC (pilot week by default; override START/END/MODE) ----
+START ?= 2025-07-01
+END ?= 2025-07-07
+MODE ?= native
+SUFFIX ?= _pilot
+
+download-meteosat-dry:
+	$(PYTHON) scripts/download_meteosat.py --start $(START) --end $(END) --dry-run
+
+download-meteosat:
+	$(PYTHON) scripts/download_meteosat.py --start $(START) --end $(END) --mode $(MODE)
+
+download-static:
+	$(PYTHON) scripts/download_static.py
+
+preprocess:
+	$(PYTHON) scripts/preprocess.py --start $(START) --end $(END) --suffix $(SUFFIX)
+
+gif:
+	$(PYTHON) scripts/make_gif.py --store data/zarr/meteosat_iodc/2025-07$(SUFFIX).zarr --start "$(START) 00:00" --hours 24 --out results/pilot_$(START).gif
+
+eval-pilot:
+	$(PYTHON) -m ctc.eval.run_eval --model persistence,optflow --data meteosat_iodc --split val
+
+# ---- later milestones (not implemented yet) ----
+download-env:
+	@echo "Milestone 1b: scripts/download_era5.py (needs CDSAPI_KEY)"
+download-rain:
+	@echo "Milestone 1b: scripts/download_imerg.py (needs Earthdata ~/.netrc)"
+train:
+	@echo "Milestone 2+: src/ctc/train/loop.py"
+eval:
+	$(PYTHON) -m ctc.eval.run_eval --model $(MODEL) --data $(DATA) --split val

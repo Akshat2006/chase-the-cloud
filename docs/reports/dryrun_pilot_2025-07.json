@@ -1,0 +1,22 @@
+{
+  "n_products": 672,
+  "n_expected_slots": 672,
+  "n_missing_slots": 0,
+  "n_duplicate_slots": 0,
+  "total_size_gb": 100.41,
+  "mean_size_mb": 153.0,
+  "platforms": {
+    "MSG2": 672
+  },
+  "per_day": {
+    "2025-07-01": 96,
+    "2025-07-02": 96,
+    "2025-07-03": 96,
+    "2025-07-04": 96,
+    "2025-07-05": 96,
+    "2025-07-06": 96,
+    "2025-07-07": 96
+  },
+  "missing_slots": [],
+  "already_converted": 0
+}
