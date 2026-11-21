@@ -11,7 +11,10 @@ paths:
   zarr: data/zarr/meteosat_iodc        # monthly stores: YYYY-MM.zarr
 
 download:
-  mode: tailor                  # tailor (server-side crop, 15 MB/scan) | native (271 MB full disk, stream+crop+delete)
+  mode: native                  # native (271 MB full disk, stream+crop+delete) | tailor (server-side crop, 15 MB/scan)
+  # Kaggle benchmark 2026-11-21 (9 scans): native 3 workers 5.4 s/scan (~4.5 h/month), native 1 worker
+  # 21.3 s/scan, tailor 3 workers 31.0 s/scan; tailor vs native IR_108 MAE 0.03 K. Bulk downloads run on Kaggle.
+  native_workers: 3
   search_page_size: 100
   max_retries: 5                # for HTTP 429/5xx/connection errors; licence errors stop at once
   tailor_workers: 3             # customisations run in parallel (each takes ~2 min server-side)

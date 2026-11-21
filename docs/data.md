@@ -1,7 +1,8 @@
 # Data: Meteosat-9 SEVIRI IODC (Milestone 1)
 
-Status (2026-11-20): access works and both download routes are verified on real scans (see "Raw-file
-structure"). The pilot week runs through Data Tailor (`download.mode: tailor`, 3 parallel customisations).
+Status (2026-11-21): **pilot week done.** All 672 slots of 1–7 Jul 2025 were downloaded on Kaggle (native
+route, 3 workers, 62 min, 0 failures) into `data/zarr/meteosat_iodc/2025-07.zarr`. See "Pilot week" below.
+Bulk months run on Kaggle with `kaggle/ctc_download_month.ipynb` (one month per run, about 4.5 h).
 
 ## Verified from the EUMETSAT Data Store (public browse/search API, no login)
 | Item | Value |
@@ -20,12 +21,29 @@ structure"). The pilot week runs through Data Tailor (`download.mode: tailor`, 3
 | Train Jul–Sep 2022 | 8 829 / 8 832 | 3 (9–10 Aug) | 1.33 TB |
 | Train Jun–Sep 2023 | 11 667 / 11 712 | 45 (35 on 21 Jul 2023: Met-9 safe-mode outage) | 1.74 TB |
 | Train Jun–Sep 2024 | 11 705 / 11 712 | 7 | 1.75 TB |
-| Val/Test Jun–Sep 2025, Michaung Dec 2023 | not finished: the run was stopped by Claude Code under low system memory | | |
+| Val Jun–Jul 2025 | 5 856 / 5 856 | 0 | 874 GB |
+| Test 2 Aug – 30 Sep 2025 | 5 755 / 5 760 | 5 | 854 GB |
+| Case Wayanad 29–31 Jul 2024 | 288 / 288 | 0 | 43 GB |
+| Case Michaung 2–5 Dec 2023 | 384 / 384 | 0 | 57 GB |
 
-**Consequence.** Full-disk downloads come to about 5 TB for the training seasons, which is infeasible (56 GB of disk free).
-- **Bulk data uses Data Tailor** (server-side ROI + 4-band filter; `download.mode: tailor`).
-- `native` mode (stream 153 MB → convert → delete) is only for the pilot week and the case studies.
-- Fallback if Tailor quotas are too tight: byte-range reads of only the scan lines covering 3–30°N.
+Every product in every period is `MSG2` (Meteosat-9); there are no duplicate slots. Dry-run log (2026-11-21):
+`results/logs/dry_run_counts.txt`.
+
+**Consequence.** Full-disk downloads come to about 5 TB for the training seasons, far beyond the laptop.
+They are streamed instead: each scan is downloaded, cropped to the grid and deleted, so only about 1 GB of
+raw data exists at a time, and only the zarr (about 1.3 GB per month) is kept.
+
+**Route choice (Kaggle benchmark, 2026-11-21, same 9 scans of 1 Jul 2022):**
+
+| Route | Workers | s / scan | One month (2 976 scans) |
+|---|---|---|---|
+| Data Tailor | 3 | 31.0 | 25.6 h |
+| native (stream, crop, delete) | 1 | 21.3 | 17.6 h |
+| **native** | **3** | **5.4** | **4.5 h** |
+
+Tailor vs native IR_108 MAE on those scans: 0.030–0.036 K. **All months use the native route with 3 workers
+on Kaggle** (`download.mode: native`); one month fits in one Kaggle session (12 h limit). The Tailor route
+stays in the code, verified, as a fallback for machines with little bandwidth or disk.
 
 ## Viewing geometry over the domain (computed, `ctc.data.meteosat`)
 | Location | VZA (°) | Native pixel E-W × N-S (km) | Parallax of a 12 km cloud top (km) |
@@ -49,7 +67,10 @@ structure"). The pilot week runs through Data Tailor (`download.mode: tailor`, 3
   - Also `valid[time]`, `platform[time]` and `vza[y, x]`.
 - Regular 15-min timeline: missing slots are masked, never interpolated.
 - A frame is valid when ≥ 98% of pixels are finite and Tb lies within (150, 350) K.
-- Size measured on a stand-in week: about 230 MB per week of zarr, so about 1 GB per month.
+- Size measured on the real pilot week: 301 MB (58 files), so about 1.3 GB per month and about 15 GB for all
+  training, Val and Test months.
+- Tb is clipped to 180–320 K before storing (hot desert surfaces can reach about 332 K in IR_108; the
+  model's normalisation clips at 320 K anyway).
 
 ## Raw-file structure (verified 2026-11-20 on real scans)
 Access needs the free **"Meteosat > 1 hr latency & Metop"** licence (server name `GeneralLicense`; `NRTLicense`
@@ -78,13 +99,34 @@ is the < 1 h one). CTH-IODC and CLM-IODC need no licence.
 - WV channels agree to 0.008–0.016 K MAE.
 - The > 1 K cells sit almost all in the far SE corner (about 94–95E, 5–7N, steepest view, outside the eval tile), with mixed signs.
 - Before the lattice fix, using the file's own x/y gave 1.8 K MAE.
-- **Use one route for the whole dataset** (Tailor) so this residual never mixes into train/test differences.
+- **Use one route for the whole dataset** (native, chosen on speed; see above) so this residual never mixes
+  into train/test differences.
+
+## Pilot week, 1–7 Jul 2025 (Milestone 1)
+- 672 / 672 slots, 0 gaps, 0 NaN cells, every frame valid; platform Meteosat-9 throughout.
+- IR_108 spans 181.6–320 K (clipped); 18.0% of cells are colder than 235 K (active monsoon week).
+- One scan (1 Jul 20:00 UTC) carries a "quality flag not OK" header warning, but its field is consistent
+  with its neighbours (domain-mean Tb 262.0 K vs 262.1 / 261.9 K); kept.
+- GIF: `results/pilot_2025-07-01.gif` (24 h, IST stamps, 235 K contour, eval tile, Wayanad/Chennai markers);
+  coastlines line up with the land/sea Tb contrast.
+- Baselines on the pilot week (eval tile, 164 forecast windows; `mingw32-make eval-pilot`):
+
+| Model | MAE@15 | MAE@60 | MAE@120 | MAE@180 | CSI235@60 | CSI235@180 | FSS235 30 km @60 |
+|---|---|---|---|---|---|---|---|
+| B0 persistence | 4.22 | 9.13 | 12.19 | 14.07 | 0.557 | 0.352 | 0.839 |
+| B1 optical flow | 3.56 | 8.44 | 11.74 | 13.80 | 0.593 | 0.374 | 0.856 |
+
+  Optical flow beats persistence at every lead, but by only 0.3–0.7 K. Neither predicts convective
+  initiation (persistence: 1% hit rate; optical flow: 0 predicted), which is the gap the generative models
+  target. These are pilot-week numbers only, not the final Val numbers.
 
 ## Reproduce
 ```bash
 mingw32-make download-meteosat-dry      # pilot-week search report (no login)
 mingw32-make download-static            # Natural Earth coastline for GIFs
 # with EUMETSAT_KEY / EUMETSAT_SECRET set:
-mingw32-make download-meteosat          # pilot week, native mode (100 GB streamed, ~0.5 GB kept)
+mingw32-make download-meteosat          # pilot week, native mode (100 GB streamed, ~0.3 GB kept)
 mingw32-make preprocess gif eval-pilot
 ```
+On Kaggle: `kaggle/ctc_download_month.ipynb` (set the month, *Save & Run All*), then fetch the zarr with
+`kaggle kernels output <user>/<notebook> -p <dir>` (needs `KAGGLE_API_TOKEN` or `~/.kaggle/kaggle.json`).

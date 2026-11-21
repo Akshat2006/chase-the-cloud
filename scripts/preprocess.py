@@ -73,7 +73,7 @@ def write_month(ds, path: Path, cfg):
     for v in VAR_OF.values():
         if v in clipped:
             clipped[v] = clipped[v].clip(180.01, 320.0)
-    clipped["platform"] = clipped["platform"].astype("S8")      # fixed-width bytes: portable
+    clipped["platform"] = clipped["platform"].astype("S16")     # fixed-width bytes: portable ("Meteosat-10" fits)
     clipped.to_zarr(path, mode="w", encoding=encoding(clipped, cfg), consolidated=True, zarr_format=2)
 
 

@@ -274,7 +274,7 @@ def main():
     ap.add_argument("--mode", choices=["tailor", "native"], default=None)
     ap.add_argument("--dry-run", action="store_true", help="search only; report counts/sizes/gaps")
     ap.add_argument("--report", default=None, help="write the dry-run report JSON here")
-    ap.add_argument("--workers", type=int, default=None, help="parallel downloads (default: tailor_workers / 1)")
+    ap.add_argument("--workers", type=int, default=None, help="parallel downloads (default: <mode>_workers from the config)")
     ap.add_argument("--max-scans", type=int, default=None, help="fetch at most this many scans (trial runs)")
     args = ap.parse_args()
 
@@ -312,7 +312,7 @@ def main():
 
     mode = args.mode or cfg["download"]["mode"]
     raw = REPO_ROOT / cfg["paths"]["raw"]
-    workers = args.workers or (cfg["download"].get("tailor_workers", 3) if mode == "tailor" else 1)
+    workers = args.workers or cfg["download"].get(f"{mode}_workers", 3 if mode == "tailor" else 1)
     try:
         res = download(mode, cfg, uniq, grid, raw, interim, cfg["download"]["max_retries"], workers, args.max_scans)
     except AuthError as e:
