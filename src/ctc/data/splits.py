@@ -58,6 +58,26 @@ def check_no_leakage(splits: dict[str, list[Interval]], min_gap_days: int = 1) -
     return errs
 
 
+def download_periods(cfg: dict) -> list[Interval]:
+    """Every split/case range (exclusions ignored: case studies need data there), merged and cut into
+    calendar months. Returns inclusive (first day, last day) pairs, in time order."""
+    ivs = sorted((_d(a), _d(b)) for spec in cfg["splits"].values() for a, b in spec["ranges"])
+    merged: list[list[dt.date]] = []
+    for a, b in ivs:
+        if merged and a <= merged[-1][1] + dt.timedelta(days=1):
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    out = []
+    for a, b in merged:
+        cur = a
+        while cur <= b:
+            nxt = dt.date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+            out.append((cur, min(b, nxt - dt.timedelta(days=1))))
+            cur = nxt
+    return out
+
+
 def split_of_window(splits: dict[str, list[Interval]], start: dt.datetime, end: dt.datetime) -> str | None:
     for name, ivs in splits.items():
         for a, b in ivs:

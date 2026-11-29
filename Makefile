@@ -43,11 +43,14 @@ gif:
 eval-pilot:
 	$(PYTHON) -m ctc.eval.run_eval --model persistence,optflow --data meteosat_iodc --split val
 
-# ---- later milestones (not implemented yet) ----
+# ---- Milestone 1b: ERA5 (CDSAPI_KEY/CDSAPI_URL) and IMERG (Earthdata ~/_netrc) ----
 download-env:
-	@echo "Milestone 1b: scripts/download_era5.py (needs CDSAPI_KEY)"
+	$(PYTHON) scripts/download_era5.py --all
 download-rain:
-	@echo "Milestone 1b: scripts/download_imerg.py (needs Earthdata ~/.netrc)"
+	$(PYTHON) scripts/download_imerg.py --all
+check-env:
+	$(PYTHON) scripts/check_env_alignment.py --start 2025-07-01 --end 2025-07-07 --when "2025-07-01 10:00"
+# ---- later milestones (not implemented yet) ----
 train:
 	@echo "Milestone 2+: src/ctc/train/loop.py"
 eval:

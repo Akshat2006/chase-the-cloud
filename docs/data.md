@@ -120,6 +120,35 @@ is the < 1 h one). CTH-IODC and CLM-IODC need no licence.
   initiation (persistence: 1% hit rate; optical flow: 0 predicted), which is the gap the generative models
   target. These are pilot-week numbers only, not the final Val numbers.
 
+## Milestone 1b: ERA5, IMERG, static (2026-11-29)
+Config `configs/data/env.yaml`. Periods = every split/case range cut into calendar months (16 periods;
+`ctc.data.splits.download_periods`).
+
+**IMERG V07 Final, half-hourly** (`scripts/download_imerg.py`, `ctc.data.rain`):
+- IMERG cell centres coincide with ours, so the domain is an exact cut-out (lon index 2450–2749,
+  lat index 950–1179), fetched through GES DISC OPeNDAP: 56 KB per half hour instead of the 7.6 MB global
+  file, about 1 min per day with 4 threads (about 30 min per month). Verified against the full HDF5:
+  identical values (max 42.67 mm/h, wet fraction 0.2206 on 1 Jul 2025 06:00).
+- Store `data/zarr/imerg/YYYY-MM.zarr`: `precipitation` (time, y, x) mm/h, row 0 = north, `valid`;
+  time = start of the half hour. Pilot week: 336/336 half-hours.
+- Verification only, never a model input.
+
+**ERA5 hourly** (`scripts/download_era5.py`, `ctc.data.env`): CAPE, TCWV, u/v at 850/500/200 hPa,
+licence CC-BY. Stored at native 0.25° over exactly the grid box (93 × 121), regridded bilinearly to 0.1°
+on load. A sample at t0 uses the last ERA5 hour ≤ t0 (`era5_hour_for`, tested).
+
+**Static:** ETOPO 2022 elevation and land fraction, `data/static/static_0p1deg.npz` (see above).
+
+**Alignment check** (`mingw32-make check-env`, `results/milestone1b/`):
+- Overlay of Tb, IMERG rain contours, ERA5 TCWV/850 hPa wind and static fields: rain sits on the cold
+  cloud, and the land-fraction 0.5 line follows the coastline.
+- Parallax check over the pilot week (336 half-hours): CSI between cold cloud (Tb < 220 K) and rain
+  ≥ 1 mm/h, with the rain shifted by up to ±4 cells. Best shift is 0 cells (CSI 0.341); every shift
+  within ±1 cell scores 0.331–0.338. So rain and cloud agree to better than one cell (11 km). Geometry
+  predicts cloud tops about 1 cell east/north of the rain; westward anvil spread under the monsoon
+  upper-level easterlies offsets part of that. No parallax correction is applied at 0.1°; the case-study
+  rain verification can still apply the CTH-based one.
+
 ## Reproduce
 ```bash
 mingw32-make download-meteosat-dry      # pilot-week search report (no login)
