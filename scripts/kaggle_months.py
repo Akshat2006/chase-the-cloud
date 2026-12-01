@@ -77,7 +77,7 @@ def check(path: Path) -> dict:
     if label in PERIOD_OF:
         _, s, e = PERIOD_OF[label]
         res["expected"] = n_slots(s, e)
-        res["complete"] = res["slots"] == res["expected"]
+        res["complete"] = res["slots"] == res["expected"] and res["valid"] > 0
     t = ds["time"].values
     res["first"], res["last"] = str(np.datetime_as_string(t[0], "m")), str(np.datetime_as_string(t[-1], "m"))
     return res
@@ -97,6 +97,11 @@ def fetch(kernel: str) -> list[dict]:
             if not z.is_dir() or z.parent.name != "meteosat_iodc":
                 continue
             dest = ZARR_DIR / z.name
+            new = check(z)
+            if not new["valid"]:                 # failed run: never replace a good local month with it
+                print(f"  {z.name}: 0 valid frames in this run's output - not installed", flush=True)
+                results.append(new | {"fetched": stamp, "installed": False})
+                continue
             tmp = ZARR_DIR / f"{z.name}.part"
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.move(str(z), tmp)

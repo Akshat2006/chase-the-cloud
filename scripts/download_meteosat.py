@@ -80,7 +80,8 @@ def _get_with_retry(url, params=None, retries=5, **kw):
             continue
         if r.status_code in (401, 403):
             raise AuthError(f"HTTP {r.status_code} from {url}")
-        if r.status_code == 429 or r.status_code >= 500:
+        # the EUMETSAT gateway briefly answers 404/5xx during incidents (seen 2026-12-01): retry those too
+        if r.status_code in (404, 429) or r.status_code >= 500:
             if k == retries:
                 r.raise_for_status()
             time.sleep(min(300, 5 * 2 ** k))
@@ -140,12 +141,20 @@ class TokenHolder:
         self.generation = 0
         self._new()
 
-    def _new(self):
-        try:
-            token = self.eumdac.AccessToken(self._creds)
-            _ = token.access_token          # forces the token request -> fails fast on bad creds
-        except Exception as e:              # noqa: BLE001
-            raise AuthError(f"token request failed: {e}") from None
+    def _new(self, tries: int = 6):
+        # The token endpoint sometimes answers 401/5xx for a few minutes during EUMETSAT incidents
+        # (seen 2026-12-01 with valid keys), so retry for ~15 min before calling the keys bad.
+        for k in range(tries):
+            try:
+                token = self.eumdac.AccessToken(self._creds)
+                _ = token.access_token          # forces the token request
+                break
+            except Exception as e:              # noqa: BLE001
+                if k == tries - 1:
+                    raise AuthError(f"token request failed {tries} times: {e}") from None
+                wait = 30 * 2 ** k if k < 4 else 300
+                print(f"  token request failed ({str(e)[:120]}); retrying in {wait} s", flush=True)
+                time.sleep(wait)
         self.token = token
         self.generation += 1
 

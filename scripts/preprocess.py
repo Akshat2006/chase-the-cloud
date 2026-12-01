@@ -101,6 +101,8 @@ def main():
     for a, b in month_ranges(start, end):
         ds = build_dataset(cfg, interim, a, b)
         out = REPO_ROOT / cfg["paths"]["zarr"] / f"{a:%Y-%m}{args.suffix}.zarr"
+        if not int(ds["valid"].sum()):       # e.g. the download failed: never write an all-empty month
+            sys.exit(f"{out.name}: no valid interim frames for {a:%Y-%m-%d}..{b:%Y-%m-%d}; nothing written")
         write_month(ds, out, cfg)
         tb = ds["tb"].values[ds["valid"].values]
         summary = {
