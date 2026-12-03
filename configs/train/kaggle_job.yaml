@@ -1,5 +1,5 @@
 # What the Kaggle training notebook (kaggle/ctc_train.ipynb) runs next. Claude edits and pushes this file;
 # the notebook itself never changes. extra_args go to `python -m ctc.train.loop`.
 config: configs/train/flow_m1.yaml      # M1 Diffusion Forcing (unet_b2 trained 2026-12-03 on the first data)
-extra_args: []
+extra_args: ["--steps", "15000"]   # tonight: a ~3-4 h check run on the first data; the full 40k-step run comes with all 3 months
 evaluate: true        # after training: persistence, optflow and the best checkpoint on Val (shared harness)
