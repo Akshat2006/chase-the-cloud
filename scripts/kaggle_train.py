@@ -77,6 +77,15 @@ def previous_checkpoint(name: str, out: Path) -> None:
         return
 
 
+def find_input_file(rel: str) -> Path:
+    """A file attached as input (e.g. a previous run's checkpoints/unet_b2/best.pt), symlinks followed."""
+    parts = Path(rel).parts
+    for r, _, files in os.walk(INPUT, followlinks=True):
+        if parts[-1] in files and Path(r).parts[-(len(parts) - 1):] == parts[:-1]:
+            return Path(r) / parts[-1]
+    raise SystemExit(f"{rel} not found under {INPUT}: attach the notebook output that holds it (Add Input)")
+
+
 def stream(cmd: list[str]) -> int:
     env = os.environ | {"PYTHONPATH": str(REPO / "src")}
     p = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -91,20 +100,25 @@ def main() -> int:
     args = ap.parse_args()
     job = load_yaml(REPO / "configs/train/kaggle_job.yaml")
     config = args.config or job["config"]
-    name = load_yaml(REPO / config)["name"]
+    tcfg = load_yaml(REPO / config)
+    name, mcfg = tcfg["name"], tcfg["model"]
+    kind = mcfg.get("kind", "unet")
     zarr_dir = find_zarr_dir()
     print(f"job: {config}  data: {zarr_dir} ({len(list(zarr_dir.glob('*.zarr')))} stores)", flush=True)
     out = WORK / "checkpoints" / name
     previous_checkpoint(name, out)
+    extra = [str(a) for a in job.get("extra_args", [])]
+    if kind == "flow" and mcfg.get("residual") == "unet" and "--unet-ckpt" not in extra:
+        extra += ["--unet-ckpt", str(find_input_file(f"checkpoints/{job.get('unet_name', 'unet_b2')}/best.pt"))]
     rc = stream([sys.executable, "-u", "-m", "ctc.train.loop", "--config", config, "--zarr-dir", str(zarr_dir),
-                 "--out", str(out)] + [str(a) for a in job.get("extra_args", [])])
+                 "--out", str(out)] + extra)
     if rc != 0:
         print(f"training failed ({rc})", flush=True)
         return rc
     best = out / "best.pt"
     if job.get("evaluate", True) and best.exists():
         stream([sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model",
-                f"persistence,optflow,unet={best}", "--data", "meteosat_iodc", "--split", "val",
+                f"persistence,optflow,{kind}={best}", "--data", "meteosat_iodc", "--split", "val",
                 "--data-config", str(write_data_config(zarr_dir))])
     return 0
 
