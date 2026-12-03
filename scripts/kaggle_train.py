@@ -35,20 +35,29 @@ def find_zarr_dir() -> Path:
     are unpacked here. If two stores share a name, the first found wins."""
     out = TEMP / "zarr"
     out.mkdir(parents=True, exist_ok=True)
-    for t in sorted(INPUT.rglob("*.zarr.tar")):
+    tars, zarrs = [], []
+    for root, dirs, files in os.walk(INPUT, followlinks=True):     # input mounts may be symlinks
+        r = Path(root)
+        tars += [r / f for f in files if f.endswith(".zarr.tar")]
+        if r.name.endswith(".zarr") and ".zmetadata" in files:
+            zarrs.append(r)
+            dirs.clear()                                          # don't walk the chunk folders
+    for t in sorted(tars):
         if not (out / t.name.removesuffix(".tar")).exists():
             with tarfile.open(t) as tf:
                 tf.extractall(out, filter="data")
             print("unpacked", t.name, flush=True)
-    for p in sorted(INPUT.rglob("*.zarr")):
-        if p.is_dir() and (p / ".zmetadata").exists() and not (out / p.name).exists():
+    for p in sorted(zarrs):
+        if not (out / p.name).exists():
             try:
                 (out / p.name).symlink_to(p, target_is_directory=True)
             except OSError:                       # Windows without symlink rights: copy instead
                 shutil.copytree(p, out / p.name)
     stores = sorted(q.name for q in out.glob("*.zarr"))
     if not stores:
-        raise SystemExit(f"no *.zarr stores (or *.zarr.tar) found under {INPUT}")
+        seen = sorted(str(p) for p in INPUT.glob("*/*"))[:20] if INPUT.exists() else []
+        raise SystemExit(f"no *.zarr stores (or *.zarr.tar) found under {INPUT}; it contains {seen or 'nothing'}. "
+                         "Attach the private dataset ctc-meteosat-zarr: notebook editor -> Add Input.")
     print("stores:", ", ".join(stores), flush=True)
     return out
 
@@ -57,7 +66,9 @@ def previous_checkpoint(name: str, out: Path) -> None:
     """Copy last.pt from an attached previous run's output so training resumes instead of restarting."""
     if (out / "last.pt").exists():
         return
-    for p in INPUT.rglob(f"checkpoints/{name}/last.pt"):
+    found = [Path(r) / "last.pt" for r, d, f in os.walk(INPUT, followlinks=True)
+             if "last.pt" in f and Path(r).name == name and Path(r).parent.name == "checkpoints"]
+    for p in found:
         out.mkdir(parents=True, exist_ok=True)
         shutil.copy(p, out / "last.pt")
         if (p.parent / "best.pt").exists():
