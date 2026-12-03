@@ -73,10 +73,11 @@ def _get_with_retry(url, params=None, retries=5, **kw):
     for k in range(retries + 1):
         try:
             r = requests.get(url, params=params, timeout=120, **kw)
-        except requests.ConnectionError:
+        except (requests.ConnectionError, requests.Timeout) as e:    # ReadTimeout is not a ConnectionError
             if k == retries:
                 raise
-            time.sleep(2 ** k)
+            print(f"  {type(e).__name__} from {url.split('/')[2]}; retrying", flush=True)
+            time.sleep(min(300, 10 * 2 ** k))
             continue
         if r.status_code in (401, 403):
             raise AuthError(f"HTTP {r.status_code} from {url}")
