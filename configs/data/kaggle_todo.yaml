@@ -1,12 +1,11 @@
 # Written by scripts/kaggle_months.py --sync; read by scripts/kaggle_run.py on Kaggle.
 # lanes: notebook lane -> [first day, last day] to download next (null = nothing to do).
-written: '2026-12-03 20:22'
+# 2026-12-03 21:20 IST, by hand: both notebooks were started with dates typed into cell 1 (not from this file).
+written: '2026-12-03 21:20'
 lanes:
-  0: ["2024-07-01", "2024-07-11"]
-  1: ["2023-07-20", "2023-07-31"]
+  0: ["2024-07-01", "2024-07-11"]      # notebookd7e61ec204, running since 14:57 UTC
+  1: ["2024-07-12", "2024-07-31"]      # notebookcd47daff48, running since 15:38 UTC
 remaining:  # [first day, last day, missing slots] still to download
-  - ["2023-07-20", "2023-07-31", 1086]
   - ["2024-07-01", "2024-07-11", 1056]
-  - ["2024-07-12", "2024-07-22", 1055]
-  - ["2024-07-23", "2024-07-31", 864]
+  - ["2024-07-12", "2024-07-31", 1919]
   - ["2025-08-02", "2025-08-08", 672]

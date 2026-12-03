@@ -62,10 +62,12 @@ MIN_MISSING_PER_DAY = 4                                 # re-download a day only
 
 def kaggle(*args: str) -> str:
     exe = shutil.which("kaggle") or str(Path(sys.executable).parent / "Scripts" / "kaggle.exe")
-    p = subprocess.run([exe, *args], capture_output=True, text=True)
+    # utf-8 + replace: the CLI's progress bars are not decodable in the Windows code page
+    p = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = (p.stdout or "") + (p.stderr or "")
     if p.returncode != 0:
-        raise RuntimeError(f"kaggle {' '.join(args[:2])} failed: {(p.stdout + p.stderr)[-1500:]}")
-    return p.stdout + p.stderr
+        raise RuntimeError(f"kaggle {' '.join(args[:2])} failed: {out[-1500:]}")
+    return out
 
 
 def status(kernel: str) -> str:
