@@ -235,11 +235,13 @@ def _one(fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries: int, st
         except Exception as e:               # noqa: BLE001
             msg = _redact(str(e))
             kind = _classify(msg)
-            if kind == "licence":
-                raise AuthError(f"{p['id']}: {msg[:300]}") from None
+            # A 403 on a single product happens during EUMETSAT incidents (2026-12-03: "not found ...
+            # Unauthorised (403)" mid-run), so it is retried like any error; a real licence problem fails
+            # every scan, and download() stops after many consecutive failures.
             if kind == "token":
-                if refreshed:
-                    raise AuthError(f"{p['id']}: still unauthorised after a fresh token: {msg[:200]}") from None
+                if refreshed:                    # counted as a failed scan; a systemic problem trips the streak
+                    print(f"  FAILED {p['id']}: still unauthorised after a fresh token: {msg[:150]}", flush=True)
+                    return "failed"
                 holder.refresh(gen)
                 refreshed = True
                 continue
@@ -264,9 +266,17 @@ def download(mode: str, cfg, products, grid, raw_dir: Path, interim_dir: Path, m
     ex = ThreadPoolExecutor(max_workers=workers)
     futs = [ex.submit(_one, fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries, stop, deadline)
             for p in todo]
+    streak = 0                                   # consecutive failed scans
     try:
         for i, f in enumerate(as_completed(futs), 1):
-            res[f.result()] += 1
+            r = f.result()
+            res[r] += 1
+            streak = streak + 1 if r == "failed" else 0 if r == "done" else streak
+            if streak >= 3 * workers + 10:
+                stop.set()
+                print(f"  {streak} scans in a row failed: stopping (licence or service problem); "
+                      f"frames so far are kept", flush=True)
+                break
             if time.time() > deadline and res["cancelled"] == 1:
                 print(f"  time budget reached after {res['done']} scans: stopping so the frames so far get saved",
                       flush=True)
