@@ -1,0 +1,105 @@
+"""Kaggle entry point for training: find the data, train the job in configs/train/kaggle_job.yaml, then score
+the best checkpoint against the baselines on Val with the shared harness.
+
+  python scripts/kaggle_train.py                 # job from configs/train/kaggle_job.yaml
+  python scripts/kaggle_train.py --config configs/train/unet_b2.yaml
+
+Data: the private Kaggle dataset attached to the notebook (under /kaggle/input). Zarr folders are used in
+place; .tar archives of them (how they are uploaded) are unpacked once to /kaggle/temp/zarr.
+Outputs (kept as the notebook's output): /kaggle/working/checkpoints/<name>/{last,best}.pt and
+/kaggle/working/chase-the-cloud/results/*. A later run resumes from last.pt if the previous output is
+attached as an input (checkpoints are looked up there too).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "src"))
+from ctc.utils.repro import load_yaml  # noqa: E402
+
+INPUT = Path("/kaggle/input")
+WORK = Path("/kaggle/working")
+TEMP = Path("/kaggle/temp") if Path("/kaggle/temp").exists() else Path("/tmp")
+
+
+def find_zarr_dir() -> Path:
+    dirs = {p.parent for p in INPUT.rglob("*.zarr") if p.is_dir() and (p / ".zmetadata").exists()}
+    tars = sorted(p for p in INPUT.rglob("*.zarr.tar"))
+    if tars:
+        out = TEMP / "zarr"
+        out.mkdir(parents=True, exist_ok=True)
+        for t in tars:
+            if not (out / t.name.removesuffix(".tar")).exists():
+                with tarfile.open(t) as tf:
+                    tf.extractall(out, filter="data")
+                print("unpacked", t.name, flush=True)
+        return out
+    if len(dirs) == 1:
+        return dirs.pop()
+    raise SystemExit(f"expected one folder of *.zarr stores (or *.zarr.tar) under {INPUT}, found {sorted(dirs)}")
+
+
+def previous_checkpoint(name: str, out: Path) -> None:
+    """Copy last.pt from an attached previous run's output so training resumes instead of restarting."""
+    if (out / "last.pt").exists():
+        return
+    for p in INPUT.rglob(f"checkpoints/{name}/last.pt"):
+        out.mkdir(parents=True, exist_ok=True)
+        shutil.copy(p, out / "last.pt")
+        if (p.parent / "best.pt").exists():
+            shutil.copy(p.parent / "best.pt", out / "best.pt")
+        print(f"resuming from attached {p}", flush=True)
+        return
+
+
+def stream(cmd: list[str]) -> int:
+    env = os.environ | {"PYTHONPATH": str(REPO / "src")}
+    p = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    return p.wait()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None)
+    args = ap.parse_args()
+    job = load_yaml(REPO / "configs/train/kaggle_job.yaml")
+    config = args.config or job["config"]
+    name = load_yaml(REPO / config)["name"]
+    zarr_dir = find_zarr_dir()
+    print(f"job: {config}  data: {zarr_dir} ({len(list(zarr_dir.glob('*.zarr')))} stores)", flush=True)
+    out = WORK / "checkpoints" / name
+    previous_checkpoint(name, out)
+    rc = stream([sys.executable, "-u", "-m", "ctc.train.loop", "--config", config, "--zarr-dir", str(zarr_dir),
+                 "--out", str(out)] + [str(a) for a in job.get("extra_args", [])])
+    if rc != 0:
+        print(f"training failed ({rc})", flush=True)
+        return rc
+    best = out / "best.pt"
+    if job.get("evaluate", True) and best.exists():
+        stream([sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model",
+                f"persistence,optflow,unet={best}", "--data", "meteosat_iodc", "--split", "val",
+                "--data-config", str(write_data_config(zarr_dir))])
+    return 0
+
+
+def write_data_config(zarr_dir: Path) -> Path:
+    """The harness reads stores from the data config's paths.zarr: point it at the Kaggle data folder."""
+    import yaml
+    cfg = load_yaml(REPO / "configs/data/meteosat_iodc.yaml")
+    cfg["paths"]["zarr"] = str(zarr_dir)
+    p = TEMP / "meteosat_iodc_kaggle.yaml"
+    p.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(main())

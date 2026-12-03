@@ -58,17 +58,30 @@ class MeteosatSource:
         t = self.cfg["eval_tile"]
         self.tile = self.grid.tile_slices(tuple(t["lon"]), tuple(t["lat"])) if tile == "eval" else (slice(None), slice(None))
 
-    def open(self):
+    def open(self, split: str | None = None):
+        """Open the stores (only those overlapping ``split`` if given: training months may be stored in
+        overlapping parts, which open_mfdataset cannot combine, and evaluation never needs them)."""
         import xarray as xr
 
         stores = sorted(self.zarr_dir.glob(self.pattern))
+        if split is not None:
+            ivs = self.splits[split]
+            keep = []
+            for s in stores:
+                with xr.open_zarr(s, consolidated=True) as d:
+                    t = d["time"].values
+                a = t[0].astype("datetime64[D]").astype(dt.date)
+                b = t[-1].astype("datetime64[D]").astype(dt.date)
+                if any(a <= y and x <= b for x, y in ivs):
+                    keep.append(s)
+            stores = keep
         if not stores:
-            raise FileNotFoundError(f"no zarr stores in {self.zarr_dir} (run scripts/preprocess.py)")
+            raise FileNotFoundError(f"no zarr stores{' for ' + split if split else ''} in {self.zarr_dir}")
         return xr.open_mfdataset([str(s) for s in stores], engine="zarr", combine="by_coords",
-                                 consolidated=True).sortby("time")
+                                 consolidated=True, data_vars="all").sortby("time")
 
     def samples(self, split: str, n: int | None = None) -> Iterator[Sample]:
-        ds = self.open()
+        ds = self.open(split)
         times, valid = ds["time"].values, ds["valid"].values.astype(bool)
         starts = window_starts(times, valid, self.splits, split, self.nc, self.nl, self.stride,
                                self.min_cv, self.min_tv, self.cfg["dt_min"])

@@ -1,0 +1,5 @@
+# What the Kaggle training notebook (kaggle/ctc_train.ipynb) runs next. Claude edits and pushes this file;
+# the notebook itself never changes. extra_args go to `python -m ctc.train.loop`.
+config: configs/train/unet_b2.yaml
+extra_args: []
+evaluate: true        # after training: persistence, optflow and the best checkpoint on Val (shared harness)

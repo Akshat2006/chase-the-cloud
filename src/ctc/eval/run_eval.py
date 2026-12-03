@@ -33,6 +33,16 @@ def get_source(name: str, data_config: str | None = None):
     raise KeyError(f"unknown data source '{name}' (synthetic | meteosat_iodc)")
 
 
+def model_label(spec: str) -> str:
+    """'unet=checkpoints/unet_b2/best.pt' -> 'unet_b2' (run folder of the checkpoint); plain names unchanged."""
+    if "=" not in spec:
+        return spec
+    from pathlib import Path
+    kind, ckpt = spec.split("=", 1)
+    run = Path(ckpt).parent.name
+    return run if run.startswith(kind) else f"{kind}_{run}"
+
+
 def evaluate(model_names, data, split, n=None, eval_cfg_path=REPO_ROOT / "configs/eval.yaml",
              seed=0, write=True, data_config=None):
     cfg = load_yaml(eval_cfg_path)
@@ -41,7 +51,7 @@ def evaluate(model_names, data, split, n=None, eval_cfg_path=REPO_ROOT / "config
     samples = list(source.samples(split, n))
     s0 = samples[0]
     L = s0.target.shape[0]
-    models = {m: get_model(m) for m in model_names}
+    models = {model_label(m): get_model(m) for m in model_names}
     accs = {m: MetricAccumulator(cfg, L, s0.pixel_km, s0.dt_min, seed) for m in models}
     cis = {m: CIScorer(cfg, s0.pixel_km, s0.dt_min) for m in models}
     times = {m: [] for m in models}

@@ -1,0 +1,35 @@
+# B2: deterministic residual UNet (Milestone 2). python -m ctc.train.loop --config configs/train/unet_b2.yaml
+name: unet_b2
+seed: 0
+data:
+  config: configs/data/meteosat_iodc.yaml
+  pattern: "*.zarr"
+  variables: [tb]            # IR10.8 only; WV channels come with the M3 conditioning ablation
+  n_context: 8               # 2 h
+  n_lead: 12                 # 3 h
+  crop: 128
+  val_stride: 4              # val windows every hour on the eval tile
+  oversample_cold: true      # plan §5: weight windows by their cold-cloud fraction
+  cold_weight_floor: 0.1
+model:
+  base: 48
+  mults: [1, 2, 4, 4]
+  blocks: 2
+  dropout: 0.0
+  grad_ckpt: false
+optim:
+  lr: 3.0e-4
+  min_lr_frac: 0.1
+  warmup: 500
+  steps: 30000
+  batch: 16
+  weight_decay: 1.0e-4
+  grad_clip: 1.0
+  ema: 0.999
+train:
+  log_every: 100
+  val_every: 1000
+  ckpt_every: 1000
+  val_max_windows: null
+  num_workers: 2
+  max_hours: 10.5            # Kaggle sessions end at 12 h; the run saves and can resume
