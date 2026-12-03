@@ -133,7 +133,8 @@ class TokenHolder:
         import eumdac
 
         self.eumdac = eumdac
-        key, secret = os.environ.get("EUMETSAT_KEY"), os.environ.get("EUMETSAT_SECRET")
+        # strip: a key pasted into Kaggle Secrets with a stray space/newline is rejected with 401
+        key, secret = (os.environ.get(n, "").strip() for n in ("EUMETSAT_KEY", "EUMETSAT_SECRET"))
         if not key or not secret:
             raise AuthError("EUMETSAT_KEY / EUMETSAT_SECRET are not set in the environment")
         self._creds = (key, secret)
