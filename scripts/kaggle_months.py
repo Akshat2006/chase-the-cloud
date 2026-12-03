@@ -83,6 +83,29 @@ def check(path: Path) -> dict:
     return res
 
 
+def part_name(path: Path) -> str:
+    """YYYY-MM.zarr when the store spans the whole month, else YYYY-MM_DD-DD.zarr (first-last day)."""
+    import calendar
+    import xarray as xr
+    with xr.open_zarr(path, consolidated=True) as ds:
+        t = ds["time"].values.astype("datetime64[m]").astype(dt.datetime)
+    a, b = t[0], t[-1]
+    full = a.day == 1 and a.hour == 0 and b.day == calendar.monthrange(b.year, b.month)[1] and b.hour == 23
+    return f"{a:%Y-%m}.zarr" if full else f"{a:%Y-%m}_{a.day:02d}-{b.day:02d}.zarr"
+
+
+def month_valid_slots(label: str) -> tuple[int, float, list[str]]:
+    """Distinct valid slots of a month over all its stores (whole month and parts), total GB, store names."""
+    import xarray as xr
+    ok, gb, names = set(), 0.0, []
+    for p in sorted(ZARR_DIR.glob(f"{label}*.zarr")):
+        with xr.open_zarr(p, consolidated=True) as ds:
+            ok |= set(ds["time"].values[ds["valid"].values].tolist())
+        gb += sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1e9
+        names.append(p.name)
+    return len(ok), gb, names
+
+
 def fetch(kernel: str) -> list[dict]:
     """Download the latest version's output; move every zarr in it into ZARR_DIR; save the run log."""
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -96,12 +119,13 @@ def fetch(kernel: str) -> list[dict]:
         for z in Path(d).rglob("*.zarr"):
             if not z.is_dir() or z.parent.name != "meteosat_iodc":
                 continue
-            dest = ZARR_DIR / z.name
             new = check(z)
             if not new["valid"]:                 # failed run: never replace a good local month with it
                 print(f"  {z.name}: 0 valid frames in this run's output - not installed", flush=True)
                 results.append(new | {"fetched": stamp, "installed": False})
                 continue
+            dest = ZARR_DIR / part_name(z)       # a half-month run becomes e.g. 2023-07_17-31.zarr
+            z = z.rename(z.with_name(dest.name)) if dest.name != z.name else z
             tmp = ZARR_DIR / f"{z.name}.part"
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.move(str(z), tmp)
@@ -118,13 +142,11 @@ def fetch(kernel: str) -> list[dict]:
 
 def print_status():
     for label, s, e in PERIODS:
-        p = ZARR_DIR / f"{label}.zarr"
-        if not p.exists():
+        n_ok, gb, names = month_valid_slots(label)
+        if not names:
             print(f"{label}  {s}..{e}  not yet")
             continue
-        r = check(p)
-        state = "done" if r.get("complete") else f"partial ({r['slots']}/{r['expected']} slots)"
-        print(f"{label}  {s}..{e}  {state}, {r['valid']} valid, {r['size_gb']} GB")
+        print(f"{label}  {s}..{e}  {n_ok}/{n_slots(s, e)} slots valid, {gb:.2f} GB  ({', '.join(names)})")
 
 
 def main():

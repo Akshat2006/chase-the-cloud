@@ -218,11 +218,12 @@ def _fetch_tailor(cfg, p, grid, raw_dir: Path, eumdac, token):
             pass
 
 
-def _one(fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries: int, stop: threading.Event):
+def _one(fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries: int, stop: threading.Event,
+         deadline: float = float("inf")):
     slot = ms.slot_of(p["start"], cfg["dt_min"])
     refreshed = False
     for k in range(max_retries + 1):
-        if stop.is_set():
+        if stop.is_set() or time.time() > deadline:
             return "cancelled"
         token, gen = holder.get()
         try:
@@ -250,7 +251,7 @@ def _one(fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries: int, st
 
 
 def download(mode: str, cfg, products, grid, raw_dir: Path, interim_dir: Path, max_retries: int,
-             workers: int, max_scans: int | None = None) -> dict:
+             workers: int, max_scans: int | None = None, deadline: float = float("inf")) -> dict:
     holder = TokenHolder()
     fetch = _fetch_native if mode == "native" else _fetch_tailor
     todo = [p for p in products if not ms.interim_path(interim_dir, ms.slot_of(p["start"], cfg["dt_min"])).exists()]
@@ -261,11 +262,15 @@ def download(mode: str, cfg, products, grid, raw_dir: Path, interim_dir: Path, m
           flush=True)
     stop, t0 = threading.Event(), time.time()
     ex = ThreadPoolExecutor(max_workers=workers)
-    futs = [ex.submit(_one, fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries, stop) for p in todo]
+    futs = [ex.submit(_one, fetch, cfg, p, grid, raw_dir, interim_dir, holder, max_retries, stop, deadline)
+            for p in todo]
     try:
         for i, f in enumerate(as_completed(futs), 1):
             res[f.result()] += 1
-            if i % 10 == 0 or i == len(futs):
+            if time.time() > deadline and res["cancelled"] == 1:
+                print(f"  time budget reached after {res['done']} scans: stopping so the frames so far get saved",
+                      flush=True)
+            if (i % 10 == 0 or i == len(futs)) and time.time() <= deadline:
                 rate = (time.time() - t0) / i
                 print(f"  {i}/{len(futs)} done={res['done']} failed={res['failed']} "
                       f"{rate:.0f} s/scan, about {rate * (len(futs) - i) / 3600:.1f} h left", flush=True)
@@ -287,7 +292,10 @@ def main():
     ap.add_argument("--report", default=None, help="write the dry-run report JSON here")
     ap.add_argument("--workers", type=int, default=None, help="parallel downloads (default: <mode>_workers from the config)")
     ap.add_argument("--max-scans", type=int, default=None, help="fetch at most this many scans (trial runs)")
+    ap.add_argument("--max-hours", type=float, default=None,
+                    help="stop starting new scans after this long (default download.max_hours; Kaggle kills at 12 h)")
     args = ap.parse_args()
+    t_start = time.time()
 
     cfg = load_yaml(args.config)
     grid = ms.grid_from_cfg(cfg)
@@ -325,7 +333,9 @@ def main():
     raw = REPO_ROOT / cfg["paths"]["raw"]
     workers = args.workers or cfg["download"].get(f"{mode}_workers", 3 if mode == "tailor" else 1)
     try:
-        res = download(mode, cfg, uniq, grid, raw, interim, cfg["download"]["max_retries"], workers, args.max_scans)
+        max_h = args.max_hours or cfg["download"].get("max_hours") or float("inf")
+        res = download(mode, cfg, uniq, grid, raw, interim, cfg["download"]["max_retries"], workers, args.max_scans,
+                       deadline=t_start + max_h * 3600)
     except AuthError as e:
         print(f"AUTH ERROR - stopping without retry: {e}", file=sys.stderr)
         sys.exit(2)
