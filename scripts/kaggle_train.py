@@ -30,20 +30,27 @@ TEMP = Path("/kaggle/temp") if Path("/kaggle/temp").exists() else Path("/tmp")
 
 
 def find_zarr_dir() -> Path:
-    dirs = {p.parent for p in INPUT.rglob("*.zarr") if p.is_dir() and (p / ".zmetadata").exists()}
-    tars = sorted(p for p in INPUT.rglob("*.zarr.tar"))
-    if tars:
-        out = TEMP / "zarr"
-        out.mkdir(parents=True, exist_ok=True)
-        for t in tars:
-            if not (out / t.name.removesuffix(".tar")).exists():
-                with tarfile.open(t) as tf:
-                    tf.extractall(out, filter="data")
-                print("unpacked", t.name, flush=True)
-        return out
-    if len(dirs) == 1:
-        return dirs.pop()
-    raise SystemExit(f"expected one folder of *.zarr stores (or *.zarr.tar) under {INPUT}, found {sorted(dirs)}")
+    """Gather every zarr store under /kaggle/input into one folder (symlinks; /kaggle/input is read-only).
+    Kaggle unpacks uploaded .tar files itself, giving <name>.zarr/<name>.zarr/...; .tar files it left packed
+    are unpacked here. If two stores share a name, the first found wins."""
+    out = TEMP / "zarr"
+    out.mkdir(parents=True, exist_ok=True)
+    for t in sorted(INPUT.rglob("*.zarr.tar")):
+        if not (out / t.name.removesuffix(".tar")).exists():
+            with tarfile.open(t) as tf:
+                tf.extractall(out, filter="data")
+            print("unpacked", t.name, flush=True)
+    for p in sorted(INPUT.rglob("*.zarr")):
+        if p.is_dir() and (p / ".zmetadata").exists() and not (out / p.name).exists():
+            try:
+                (out / p.name).symlink_to(p, target_is_directory=True)
+            except OSError:                       # Windows without symlink rights: copy instead
+                shutil.copytree(p, out / p.name)
+    stores = sorted(q.name for q in out.glob("*.zarr"))
+    if not stores:
+        raise SystemExit(f"no *.zarr stores (or *.zarr.tar) found under {INPUT}")
+    print("stores:", ", ".join(stores), flush=True)
+    return out
 
 
 def previous_checkpoint(name: str, out: Path) -> None:
