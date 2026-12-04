@@ -104,3 +104,31 @@ def test_flow_training_smoke_and_resume(tmp_path):
     assert "val_crps60_k" in st["history"][-1]
     res2 = main(args + ["--steps", "30"])
     assert res2["steps"] == 30
+
+
+def test_flow_on_top_of_trained_unet_smoke(tmp_path):
+    """The final recipe: train B2, then M1 generating the residual over that frozen B2 (--unet-ckpt)."""
+    import importlib.util
+
+    from ctc.train.loop import main
+    from ctc.utils.repro import REPO_ROOT
+    spec = importlib.util.spec_from_file_location("pre", REPO_ROOT / "scripts/preprocess.py")
+    pre = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pre)
+    cfg = pre.load_yaml(REPO_ROOT / "configs/data/meteosat_iodc.yaml")
+    rng = np.random.default_rng(1)
+    zd = tmp_path / "zarr"
+    _store(pre, cfg, zd / "2022-07.zarr", dt.datetime(2022, 7, 1), 24, rng)
+    _store(pre, cfg, zd / "2025-07.zarr", dt.datetime(2025, 7, 1), 24, rng)
+    common = ["--zarr-dir", str(zd), "--smoke", "--device", "cpu"]
+    main(["--config", str(REPO_ROOT / "configs/train/unet_b2.yaml"), "--out", str(tmp_path / "u")] + common)
+    ub = tmp_path / "u" / "best.pt"
+    res = main(["--config", str(REPO_ROOT / "configs/train/flow_m1_res.yaml"), "--out", str(tmp_path / "f"),
+                "--unet-ckpt", str(ub)] + common)
+    assert res["steps"] == 20 and np.isfinite(res["best_val"])
+    st = torch.load(tmp_path / "f" / "best.pt", map_location="cpu", weights_only=False)
+    ust = torch.load(ub, map_location="cpu", weights_only=False)
+    k = next(n for n in ust["ema"] if n.endswith("weight"))
+    torch.testing.assert_close(st["ema"][f"base_model.{k}"], ust["ema"][k])     # B2 stayed frozen
+    f = FlowForecaster(tmp_path / "f" / "best.pt", device="cpu")                 # loads without the B2 file
+    assert f.model.residual == "unet"

@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -94,33 +95,56 @@ def stream(cmd: list[str]) -> int:
     return p.wait()
 
 
+def job_list(job: dict, config: str | None) -> list[dict]:
+    """configs/train/kaggle_job.yaml holds one job (config + extra_args) or several under `jobs:`, run in order."""
+    if config:
+        return [{"config": config, "extra_args": []}]
+    return job["jobs"] if "jobs" in job else [{"config": job["config"], "extra_args": job.get("extra_args", [])}]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=None)
     args = ap.parse_args()
+    t_start = time.time()
     job = load_yaml(REPO / "configs/train/kaggle_job.yaml")
-    config = args.config or job["config"]
-    tcfg = load_yaml(REPO / config)
-    name, mcfg = tcfg["name"], tcfg["model"]
-    kind = mcfg.get("kind", "unet")
+    session_h = float(job.get("session_hours", 11.0))       # Kaggle kills a session at 12 h
+    eval_reserve_h = float(job.get("eval_reserve_hours", 0.6))
     zarr_dir = find_zarr_dir()
-    print(f"job: {config}  data: {zarr_dir} ({len(list(zarr_dir.glob('*.zarr')))} stores)", flush=True)
-    out = WORK / "checkpoints" / name
-    previous_checkpoint(name, out)
-    extra = [str(a) for a in job.get("extra_args", [])]
-    if kind == "flow" and mcfg.get("residual") == "unet" and "--unet-ckpt" not in extra:
-        extra += ["--unet-ckpt", str(find_input_file(f"checkpoints/{job.get('unet_name', 'unet_b2')}/best.pt"))]
-    rc = stream([sys.executable, "-u", "-m", "ctc.train.loop", "--config", config, "--zarr-dir", str(zarr_dir),
-                 "--out", str(out)] + extra)
-    if rc != 0:
-        print(f"training failed ({rc})", flush=True)
-        return rc
-    best = out / "best.pt"
-    if job.get("evaluate", True) and best.exists():
-        stream([sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model",
-                f"persistence,optflow,{kind}={best}", "--data", "meteosat_iodc", "--split", "val",
-                "--data-config", str(write_data_config(zarr_dir))])
-    return 0
+    print(f"data: {zarr_dir} ({len(list(zarr_dir.glob('*.zarr')))} stores)", flush=True)
+    trained, rc = [], 0
+    for j in job_list(job, args.config):
+        config = j["config"]
+        tcfg = load_yaml(REPO / config)
+        name, mcfg = tcfg["name"], tcfg["model"]
+        kind = mcfg.get("kind", "unet")
+        out = WORK / "checkpoints" / name
+        previous_checkpoint(name, out)
+        extra = [str(a) for a in j.get("extra_args", [])]
+        if kind == "flow" and mcfg.get("residual") == "unet" and "--unet-ckpt" not in extra:
+            rel = f"checkpoints/{j.get('unet_name', 'unet_b2')}/best.pt"
+            here = WORK / rel                                   # trained earlier in this session
+            extra += ["--unet-ckpt", str(here if here.exists() else find_input_file(rel))]
+        if "--max-hours" not in extra:                          # share the session between the jobs
+            left = session_h - (time.time() - t_start) / 3600 - eval_reserve_h
+            if left < 0.25:
+                print(f"skipping {config}: only {left:.2f} h left in the session", flush=True)
+                break
+            extra += ["--max-hours", f"{min(left, float(tcfg['train'].get('max_hours', left))):.2f}"]
+        print(f"=== job: {config} {' '.join(extra)}", flush=True)
+        rc = stream([sys.executable, "-u", "-m", "ctc.train.loop", "--config", config, "--zarr-dir", str(zarr_dir),
+                     "--out", str(out)] + extra)
+        if rc != 0:
+            print(f"training failed ({rc}); later jobs skipped", flush=True)
+            break
+        if (out / "best.pt").exists():
+            trained.append(f"{kind}={out / 'best.pt'}")
+    if job.get("evaluate", True) and trained:
+        split = job.get("eval_split", "val")
+        cmd = [sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model", ",".join(["persistence", "optflow"] + trained),
+               "--data", "meteosat_iodc", "--split", split, "--data-config", str(write_data_config(zarr_dir))]
+        stream(cmd + (["--final"] if split == "test" else []))
+    return rc
 
 
 def write_data_config(zarr_dir: Path) -> Path:
