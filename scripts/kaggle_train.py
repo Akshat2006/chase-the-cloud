@@ -139,11 +139,24 @@ def main() -> int:
             break
         if (out / "best.pt").exists():
             trained.append(f"{kind}={out / 'best.pt'}")
+    for spec in job.get("evaluate_models", []):                 # trained earlier: "flow=checkpoints/x/best.pt"
+        kind, rel = spec.split("=", 1)
+        here = WORK / rel
+        trained.insert(0, f"{kind}={here if here.exists() else find_input_file(rel)}")
     if job.get("evaluate", True) and trained:
-        split = job.get("eval_split", "val")
-        cmd = [sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model", ",".join(["persistence", "optflow"] + trained),
-               "--data", "meteosat_iodc", "--split", split, "--data-config", str(write_data_config(zarr_dir))]
-        stream(cmd + (["--final"] if split == "test" else []))
+        splits = job.get("eval_splits", [job.get("eval_split", "val")])
+        conf = WORK / "conformal_val.json"                       # M4: fitted on Val, applied on Test
+        dcfg = str(write_data_config(zarr_dir))
+        for split in splits:
+            cmd = [sys.executable, "-u", "-m", "ctc.eval.run_eval", "--model",
+                   ",".join(["persistence", "optflow"] + trained), "--data", "meteosat_iodc", "--split", split,
+                   "--data-config", dcfg]
+            if split == "val":
+                cmd += ["--conformal-out", str(conf)]
+            elif split == "test":
+                cmd += ["--final"] + (["--conformal", str(conf)] if conf.exists() else [])
+            print(f"=== eval: {split}", flush=True)
+            stream(cmd)
     return rc
 
 

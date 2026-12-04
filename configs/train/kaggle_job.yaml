@@ -1,15 +1,19 @@
 # What the Kaggle training notebook (kaggle/ctc_train.ipynb) runs next. Claude edits and pushes this file;
 # the notebook itself never changes. Jobs run in order in one session and share its time (session_hours);
-# extra_args go to `python -m ctc.train.loop`. Afterwards every trained model is scored with the harness.
+# extra_args go to `python -m ctc.train.loop`. Afterwards the models are scored with the harness.
 #
-# 2026-12-04: final models on all three Julys (2022-2024). UNet first (its best.pt is then frozen inside
-# M1), then M1 Diffusion Forcing generating the residual over that UNet.
+# Done 2026-12-04 (session 1, notebook version 4): unet_b2 (20k steps) + flow_m1_res on all three Julys.
+# Next (session 2): the B3 ablation on top of the same UNet, then the final evaluation of all models:
+# Val (fits the M4 conformal calibration) and Test (--final, coverage check) - the numbers for the report.
+# Inputs this session needs: the dataset version with the Test week (2025-08_02-18) and the training
+# notebook's own previous output (checkpoints/unet_b2 and checkpoints/flow_m1_res).
 jobs:
-  - config: configs/train/unet_b2.yaml
-    extra_args: ["--steps", "20000"]     # run 1 (1 month of data) peaked at ~7k steps; 3x the data here
-  - config: configs/train/flow_m1_res.yaml
+  - config: configs/train/flow_b3_res.yaml
     unet_name: unet_b2
+evaluate_models:
+  - unet=checkpoints/unet_b2/best.pt
+  - flow=checkpoints/flow_m1_res/best.pt
 session_hours: 11.0
-eval_reserve_hours: 0.6
+eval_reserve_hours: 2.5                  # Val + Test with three generative models x 8 members
 evaluate: true
-eval_split: val                          # test only for the final report (adds --final)
+eval_splits: [val, test]

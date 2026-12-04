@@ -1,0 +1,43 @@
+# B3 ablation of M1: same residual-over-B2 recipe as flow_m1_res.yaml, but one shared noise level.
+# Needs --unet-ckpt (scripts/kaggle_train.py finds checkpoints/unet_b2/best.pt).
+name: flow_b3_res
+seed: 0
+data:
+  config: configs/data/meteosat_iodc.yaml
+  pattern: "*.zarr"
+  variables: [tb]
+  n_context: 8               # 2 h
+  n_lead: 12                 # 3 h
+  crop: 128
+  val_stride: 4
+  oversample_cold: true
+  cold_weight_floor: 0.1
+model:
+  kind: flow
+  noise: uniform            # B3 ablation: one noise level for all lead frames (else identical to flow_m1_res)
+  residual: unet             # generate the change from a frozen B2 forecast (CorrDiff-style); B2 = unet_b2 best.pt
+  base: 64
+  mults: [1, 2, 4, 4]
+  blocks: 2
+  dropout: 0.0
+  grad_ckpt: false
+  sample_steps: 20           # Euler steps per frame
+  sample_schedule: uniform
+optim:
+  lr: 2.0e-4
+  min_lr_frac: 0.1
+  warmup: 1000
+  steps: 30000
+  batch: 16
+  weight_decay: 1.0e-4
+  grad_clip: 1.0
+  ema: 0.999
+train:
+  log_every: 100
+  val_every: 2000
+  ckpt_every: 1000
+  val_max_windows: 48        # sampled validation is expensive: 48 windows x 4 members x 10 steps
+  val_members: 4
+  val_steps: 10
+  num_workers: 2
+  max_hours: 10.5
