@@ -157,6 +157,14 @@ def main() -> int:
                 cmd += ["--final"] + (["--conformal", str(conf)] if conf.exists() else [])
             print(f"=== eval: {split}", flush=True)
             stream(cmd)
+    cs = job.get("case_studies")
+    if cs and trained:                                          # forecasts for the GIFs and the demo
+        cmd = [sys.executable, "-u", "scripts/case_study.py", "forecast", "--models",
+               ",".join(["persistence", "optflow"] + trained), "--zarr-dir", str(zarr_dir),
+               "--cases", cs.get("cases", "wayanad"), "--auto-test", str(cs.get("auto_test", 0)),
+               "--out", str(WORK / "case_studies.npz")]
+        print("=== case studies", flush=True)
+        stream(cmd + (["--final"] if cs.get("auto_test") else []))
     return rc
 
 

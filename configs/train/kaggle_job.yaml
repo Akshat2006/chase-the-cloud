@@ -17,3 +17,4 @@ session_hours: 11.0
 eval_reserve_hours: 2.5                  # Val + Test with three generative models x 8 members
 evaluate: true
 eval_splits: [val, test]
+case_studies: {cases: wayanad, auto_test: 4}   # -> /kaggle/working/case_studies.npz (GIFs + demo)
