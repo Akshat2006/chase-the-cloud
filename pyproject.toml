@@ -26,6 +26,8 @@ dev = ["pytest>=8"]
 # Milestone 2+ (install torch matching your CUDA separately; RTX 50xx needs a cu128 build)
 models = ["torch>=2.4"]
 # Milestone 1+ real-data tooling
+# Milestone 6 demo (scripts/demo.py)
+demo = ["gradio>=5,<6"]
 data = ["eumdac", "satpy", "pyresample", "cdsapi", "earthaccess", "herbie-data", "netCDF4"]
 
 [tool.setuptools.packages.find]

@@ -5,7 +5,7 @@ else
 PYTHON ?= .venv/bin/python
 endif
 
-.PHONY: setup test synth eval-synth download-meteosat-dry download-meteosat download-static preprocess gif eval-pilot download-env download-rain train eval
+.PHONY: setup test synth eval-synth download-meteosat-dry download-meteosat download-static preprocess gif eval-pilot download-env download-rain train eval demo case-gifs
 
 setup:
 	$(PYTHON) -m pip install -e ".[dev]"
@@ -52,6 +52,12 @@ check-env:
 	$(PYTHON) scripts/check_env_alignment.py --start 2025-07-01 --end 2025-07-07 --when "2025-07-01 10:00"
 # ---- later milestones (not implemented yet) ----
 train:
-	@echo "Milestone 2+: src/ctc/train/loop.py"
+	$(PYTHON) -m ctc.train.loop --config $(or $(CONFIG),configs/train/unet_b2.yaml)
 eval:
 	$(PYTHON) -m ctc.eval.run_eval --model $(MODEL) --data $(DATA) --split val
+
+demo:
+	$(PYTHON) scripts/demo.py
+
+case-gifs:
+	$(PYTHON) scripts/case_study.py gif --npz $(CASES)
