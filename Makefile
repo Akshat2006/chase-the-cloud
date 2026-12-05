@@ -5,7 +5,7 @@ else
 PYTHON ?= .venv/bin/python
 endif
 
-.PHONY: setup test synth eval-synth download-meteosat-dry download-meteosat download-static preprocess gif eval-pilot download-env download-rain train eval demo case-gifs
+.PHONY: setup test synth eval-synth download-meteosat-dry download-meteosat download-static preprocess gif eval-pilot download-env download-rain train eval demo case-gifs ci paper
 
 setup:
 	$(PYTHON) -m pip install -e ".[dev]"
@@ -61,3 +61,9 @@ demo:
 
 case-gifs:
 	$(PYTHON) scripts/case_study.py gif --npz $(CASES)
+
+# ---- final report: CIs from the Test re-score (Kaggle session 3), then figures/tables -> PDF ----
+ci:
+	$(PYTHON) scripts/bootstrap_ci.py --results-glob "$(or $(RUNS),kaggle_runs/ci_run)/**/results/*_meteosat_iodc_test" --out docs/reports/ci_test
+paper:
+	$(PYTHON) scripts/build_paper.py
