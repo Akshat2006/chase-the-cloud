@@ -155,7 +155,8 @@ Tb < 235 K (right).](figures/fig_leads.png)
 
 Once uncertainty counts, the ranking reverses: the generators' CRPS is 28–29 % below the UNet's at 60 min and
 27 % below at 180 min, and both their raw and calibrated Brier scores for storm probability are the lowest of all
-models (Table 3).
+models (Table 4). Table 3 confirms with paired bootstrap intervals that the MAE, CRPS and CSI differences between
+the generators and the UNet, in both directions, are larger than day-to-day sampling noise.
 
 <p class="tcap"><b>Table 3.</b> Paired differences on Test (day-block bootstrap, 95 % CI). Negative MAE/CRPS and
 positive CSI differences favour model A.</p>
@@ -203,8 +204,9 @@ in aggregate but diffuse for new cells.
 ### 5.4 Ablations
 
 **Per-frame vs shared noise (M1 vs B3).** With the same backbone, data and training budget, the two generators are
-within 2 % on CRPS and 1 % on MAE (Table 2, Table 3). B3 is marginally better on the pointwise and probabilistic
-scores; M1 keeps more fine-scale power from 30 min onwards (0.66 vs 0.55 at 180 min, Figure 3b) and costs
+within 2 % on CRPS and 1 % on MAE (Table 2, Table 3). B3 is slightly better on the pointwise and probabilistic
+scores, and because the two are compared on the same forecasts the gap, though small, is statistically clear
+(CRPS at 60 min −0.06 K, 95 % CI [−0.06, −0.05]; at 180 min −0.03 K [−0.06, −0.01]); M1 keeps more fine-scale power from 30 min onwards (0.66 vs 0.55 at 180 min, Figure 3b) and costs
 about 50 % more sampling time because of the pyramid schedule (Table 6). On this task per-frame noise therefore buys
 realism rather than accuracy; its main advantage is functional (gap filling and conditioning on any subset of frames
 from one checkpoint), which we did not evaluate.

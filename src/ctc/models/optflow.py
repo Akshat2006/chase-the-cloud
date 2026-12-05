@@ -45,6 +45,8 @@ def estimate_motion(context: np.ndarray, valid: np.ndarray, n_frames: int = 3) -
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             V = motion.get_method("LK")(f, verbose=False)
+    except (ImportError, AttributeError, TypeError, NameError):
+        raise           # a pysteps API change (2.0 did this): fail loudly, never fall back to persistence
     except Exception:   # no trackable features (e.g. clear sky)
         return np.zeros((2, h, w), np.float32)
     V = np.nan_to_num(np.asarray(V, np.float64)) / gap

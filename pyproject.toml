@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
-    "pysteps>=1.10",
+    "pysteps>=1.10,<2",   # 2.0 broke LK motion (Kaggle CI run, Dec 2026)
     "opencv-python-headless>=4.8",
     "matplotlib>=3.8",
     "pyyaml>=6",

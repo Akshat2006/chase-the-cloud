@@ -22,13 +22,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
-
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "scripts"))
 
 import ctc  # noqa: E402,F401  (Windows DLL/OpenMP setup before numpy-heavy imports)
+import torch  # noqa: E402,F401  (Windows: torch's DLLs must load before numpy/matplotlib/cv2 ones)
+import numpy as np  # noqa: E402
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
