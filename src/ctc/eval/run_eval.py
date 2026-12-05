@@ -109,6 +109,9 @@ def evaluate(model_names, data, split, n=None, eval_cfg_path=REPO_ROOT / "config
                 w.writeheader()
                 w.writerows(m["per_lead"])
             plot_run(m, run)
+            np.savez_compressed(run / "per_window.npz", sums=np.stack(accs[name].per_sample),
+                                cols=np.array(MetricAccumulator.SAMPLE_COLS),
+                                sample_id=np.array([s.sample_id for s in samples]))
             print(f"[{name}] wrote {run.relative_to(REPO_ROOT)}")
     if conformal_out:
         fitted = {m: c.fit() for m, c in confs.items()}

@@ -127,8 +127,23 @@ class MetricAccumulator:
         self.psd_obs = None
         self.n_psd = np.zeros(L)
         self.m = None
+        self.per_sample: list[np.ndarray] = []      # (L, len(SAMPLE_COLS)) sums per forecast, for bootstrap CIs
+
+    SAMPLE_COLS = ("n_px", "abs_err", "sq_err", "crps", "brier", "hits_235", "misses_235", "fa_235",
+                   "hits_220", "misses_220", "fa_220")
+
+    def _sums(self) -> np.ndarray:
+        c235 = self.cont.get(235.0, self.cont.get(235, np.zeros((self.L, 4))))
+        c220 = self.cont.get(220.0, self.cont.get(220, np.zeros((self.L, 4))))
+        return np.stack([self.n_px, self.abs_err, self.sq_err, self.crps, self.brier,
+                         c235[:, 0], c235[:, 1], c235[:, 2], c220[:, 0], c220[:, 1], c220[:, 2]], axis=1)
 
     def update(self, ens: np.ndarray, target: np.ndarray, target_valid: np.ndarray) -> None:
+        before = self._sums()
+        self._update(ens, target, target_valid)
+        self.per_sample.append((self._sums() - before).astype(np.float64))
+
+    def _update(self, ens: np.ndarray, target: np.ndarray, target_valid: np.ndarray) -> None:
         m = ens.shape[0]
         self.m = m
         mean = ens.mean(axis=0)
