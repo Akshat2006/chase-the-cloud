@@ -582,12 +582,15 @@ def main():
     ap.add_argument("--flow", default=None)
     ap.add_argument("--zarr-dir", default=str(REPO / "data/zarr/meteosat_iodc"))
     ap.add_argument("--port", type=int, default=7860)
+    ap.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     a = ap.parse_args()
     cases = Path(a.cases) if a.cases else newest("*/case_studies.npz")
     unet = Path(a.unet) if a.unet else newest("*/checkpoints/unet_b2/best.pt")
     flow = Path(a.flow) if a.flow else newest(f"*/checkpoints/{OURS}/best.pt")
     print(f"cases: {cases}\nunet: {unet}\nflow: {flow}", flush=True)
-    build_app(cases, unet, flow, Path(a.zarr_dir)).launch(server_port=a.port, share=False, inbrowser=True)
+    print(f"\nChase the Cloud demo: http://127.0.0.1:{a.port}   (Ctrl+C here to stop)\n", flush=True)
+    build_app(cases, unet, flow, Path(a.zarr_dir)).launch(server_port=a.port, share=False,
+                                                          inbrowser=not a.no_browser)
 
 
 if __name__ == "__main__":

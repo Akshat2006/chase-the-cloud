@@ -2,7 +2,7 @@
 
 ## Start it
 ```
-mingw32-make demo          # or: .venv\python.exe scripts\demo.py
+ctc demo                   # from any folder (first time: scripts\install_ctc.cmd)
 ```
 A browser tab opens at http://127.0.0.1:7860 (about 20 s to start). The demo runs offline on the laptop and
 uses the forecasts already computed on Kaggle (`kaggle_runs/final_run2/case_studies.npz`). It is local only: the
