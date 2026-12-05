@@ -29,6 +29,7 @@ sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "scripts"))
 
 import ctc  # noqa: E402,F401  (Windows DLL/OpenMP setup before torch)
+import torch  # noqa: E402,F401  (load torch's DLLs now: imported later, after gradio/matplotlib, it fails on Windows)
 import case_study as cs  # noqa: E402
 from ctc.utils.repro import load_yaml  # noqa: E402
 
