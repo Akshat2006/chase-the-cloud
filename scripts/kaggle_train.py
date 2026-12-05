@@ -81,8 +81,12 @@ def previous_checkpoint(name: str, out: Path) -> None:
 def find_input_file(rel: str) -> Path:
     """A file attached as input (e.g. a previous run's checkpoints/unet_b2/best.pt), symlinks followed."""
     parts = Path(rel).parts
-    for r, _, files in os.walk(INPUT, followlinks=True):
+    walk = list(os.walk(INPUT, followlinks=True))
+    for r, _, files in walk:
         if parts[-1] in files and Path(r).parts[-(len(parts) - 1):] == parts[:-1]:
+            return Path(r) / parts[-1]
+    for r, _, files in walk:            # dataset mounted without the top folder: .../unet_b2/best.pt
+        if parts[-1] in files and Path(r).name == parts[-2]:
             return Path(r) / parts[-1]
     raise SystemExit(f"{rel} not found under {INPUT}: attach the notebook output that holds it (Add Input)")
 
