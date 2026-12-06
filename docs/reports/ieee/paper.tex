@@ -1,0 +1,511 @@
+% Chase the Cloud -- IEEE Transactions (IEEEtran journal) version.
+% Built by scripts/build_ieee.py, which fills tables/*.tex from the evaluation harness and copies figs/*.png.
+% Compile with pdflatex (Overleaf default) or tectonic. Figures contain modified EUMETSAT Meteosat-9 data.
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\cellalign}{cc}
+\setcellgapes{1pt}
+
+\input{tables/macros.tex}
+\newcommand{\Tb}{T_{\mathrm{b}}}
+
+\markboth{IEEE Transactions on Geoscience and Remote Sensing}%
+{G and Ranjan: Calibrated Generative Nowcasting of Indian Monsoon Convection}
+
+\begin{document}
+
+\title{Chase the Cloud: Calibrated Generative Nowcasting of Indian Monsoon Convection From Meteosat-9 Infrared Imagery}
+
+% TODO(authors): confirm names, order and affiliation before submission.
+\author{Ajay~G and Akshat~Ranjan%
+\thanks{The authors are with the AIML Lab Experiential Learning programme, RV College of Engineering,
+Bengaluru 560059, India.}%
+\thanks{This work contains modified EUMETSAT Meteosat-9 data (2022--2025).}}
+
+\maketitle
+
+\begin{abstract}
+Monsoon thunderstorms over South India grow and decay within hours, faster than numerical weather prediction can
+update. We study 0--3~h nowcasting of convective cloud from geostationary infrared imagery and ask whether a
+generative model can produce forecasts that are both realistic and honestly uncertain. We build an open pipeline on
+Meteosat-9 SEVIRI Indian Ocean Data Coverage 10.8~\textmu m imagery at 15-min cadence, regridded to 0.1$^\circ$ over
+South Asia, and compare persistence, optical-flow extrapolation, a deterministic UNet and two rectified-flow video
+generators that model the residual over the frozen UNet: one with a shared noise level and one with per-frame noise
+levels and a pyramid sampling schedule (diffusion forcing). On a held-out test period (2--18 August 2025,
+\NTest{} forecasts), learned models reduce the 60-min mean absolute error of optical flow by 35--38\,\%. The UNet has the
+lowest mean absolute error but retains only 1\,\% of the observed fine-scale power at 3~h, whereas the generative
+ensembles retain 55--66\,\% and reduce the fair continuous ranked probability score by 28\,\%. Their raw ensembles
+are under-dispersed, but split-conformal calibration fitted on a separate validation week yields 90\,\% prediction
+intervals whose test coverage lies within 88.4--91.6\,\% at every lead time. Day-block bootstrap confidence intervals
+confirm all main differences. A case study of the 2024 Wayanad landslide night, withheld from training, illustrates
+the forecasts. Convective initiation remains the main weakness.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Nowcasting, convection, geostationary satellite, Meteosat, brightness temperature, generative models, rectified flow,
+diffusion models, ensemble forecasting, conformal prediction, Indian monsoon.
+\end{IEEEkeywords}
+
+% ============================================================================================================
+\section{Introduction}
+
+\IEEEPARstart{D}{eep} convection drives most of the extreme rainfall of the Indian summer monsoon. Its short life
+and small scale make the first few hours the hardest to forecast: numerical models need hours to assimilate new
+observations, whereas the storms that triggered the Wayanad (Kerala) landslides of 30 July 2024, which killed more than
+200 people, developed overnight within a few hours. Geostationary satellites observe such storms every 10--30~min.
+Cold cloud tops in the thermal infrared, with brightness temperature $\Tb$ below about 235~K, are a standard proxy
+for deep convection~\cite{machado1998}, so nowcasting the infrared image is a useful step towards nowcasting the
+storms themselves.
+
+Classical satellite nowcasting extrapolates the observed motion with optical flow~\cite{pulkkinen2019}; it cannot
+create new storms and is blind to growth and decay. Deep deterministic networks trained with pixel losses reduce
+average errors but blur the forecast, because under uncertainty the error-minimizing prediction is an average of the
+possible futures. Generative models, such as adversarial networks~\cite{ravuri2021} and diffusion
+models~\cite{leinonen2023}, instead sample sharp, plausible futures. Diffusion nowcasting of geostationary imagery
+has been demonstrated for FengYun-4A~\cite{fy4a2024}, Meteosat Indian Ocean Data Coverage (IODC), in a deterministic
+setting~\cite{iodc2025}, and GOES~\cite{goes2025}. Published work based on INSAT-3DR imagery over India uses recurrent
+networks and optical flow~\cite{insat2026}.
+
+This study was planned around INSAT-3DR/3DS imagery; because that archive was not accessible to us, we use the
+openly licensed Meteosat-9 IODC stream, which covers India at 15-min cadence. Our contributions are as follows.
+\begin{enumerate}
+\item An open benchmark for monsoon convection nowcasting on Meteosat-9 IODC, with a shared evaluation harness of
+pointwise, categorical, probabilistic, spectral and convective-initiation metrics, strict date-based splits with a
+held-out test period, and day-block bootstrap confidence intervals.
+\item A residual rectified-flow video generator with per-frame noise levels (diffusion forcing~\cite{chen2024}) that
+samples eight-member ensembles of the next 3~h on top of a frozen deterministic UNet, compared like-for-like with a
+shared-noise generator.
+\item Split-conformal calibration of the ensemble prediction intervals and storm probabilities, fitted on a
+validation week and verified on the test period, meeting a $\pm3$\,\% coverage target at every lead time.
+\item An extreme-event case study (Wayanad, withheld from training) and an interactive demonstrator for
+non-specialists.
+\end{enumerate}
+We are not aware of earlier work reporting calibrated ensemble generative nowcasts for the Indian monsoon; we present
+this as a first study rather than a priority claim, and Section~\ref{sec:limits} lists the planned components that
+were not completed.
+
+% ============================================================================================================
+\section{Data}
+
+\subsection{Imagery}
+We use Meteosat-9 SEVIRI Level 1.5 IODC data (EUMETSAT collection EO:EUM:DAT:MSG:HRSEVIRI-IODC; sub-satellite point
+45.5$^\circ$E)~\cite{schmetz2002}. Each 15-min full-disk scan is calibrated to brightness temperature and area-averaged
+from the native grid of about 3~km onto a regular 0.1$^\circ$ grid over 65--95$^\circ$E, 5--28$^\circ$N
+($300\times230$ pixels, about 11~km per pixel). Only the 10.8~\textmu m window channel (IR\_108) is used, as input and
+as target. Missing scans are kept on a regular 15-min timeline with a validity mask and are never interpolated. In
+the east of the domain the viewing zenith angle reaches about 50$^\circ$, so pixels are coarser and cloud tops are
+displaced by parallax by up to about 20~km; this is not corrected.
+
+\subsection{Splits and Samples}
+Splits are by date with at least one day between them, which is enforced by a unit test. Training uses three Julys
+(2022--2024), excluding 25 July--5 August 2024 around the Wayanad event. Model selection and conformal calibration use
+1--7 July 2025 (Val). All reported results use 2--18 August 2025 (Test), which was scored only once, for this report.
+Table~\ref{tab:data} lists the data.
+
+A sample consists of 8 context frames (2~h) and 12 target frames (3~h; leads 15--180~min). Training draws random
+$128\times128$ crops from 8059 valid windows, oversampling windows with more cold cloud (weight proportional to the
+cold fraction, floor 0.1). Evaluation uses a fixed $128\times128$ tile (74--86.8$^\circ$E, 8--20.8$^\circ$N) covering
+Kerala, Karnataka, Tamil Nadu, Andhra Pradesh and the western Bay of Bengal, with one forecast per hour: 164 Val and
+\NTest{} Test forecasts. $\Tb$ is clipped to 180--320~K and normalized as $(\Tb-250~\mathrm{K})/40~\mathrm{K}$; all
+metrics use $\Tb$ in kelvin.
+
+\begin{table}[!t]
+\caption{Meteosat-9 IODC Data Used (15-min IR 10.8\,\textmu m Scans)}
+\label{tab:data}
+\centering\footnotesize
+\input{tables/data.tex}
+\end{table}
+
+% ============================================================================================================
+\section{Methods}
+
+\subsection{Baselines}
+B0 (persistence) repeats the last valid frame. B1 (optical flow) estimates a motion field with the Lucas--Kanade
+method of pysteps from the last three frames and advects the last frame semi-Lagrangianly~\cite{pulkkinen2019}.
+
+\subsection{Deterministic UNet (B2)}
+A 2-D UNet~\cite{ronneberger2015} (base width 48, channel multipliers 1-2-4-4, two residual blocks per level,
+12.0\,M parameters) takes the 8 context frames as channels and predicts the 12 future frames as increments over the
+last observed frame, trained with an $L_1$ loss. It is the expected accurate-on-average but blurry baseline.
+
+\subsection{Residual Rectified-Flow Generators (B3, M1)}
+Both generators share one backbone: a conditional UNet (base width 64, multipliers 1-2-4-4, two blocks per level;
+23.6\,M trainable parameters) whose input is the noisy future frames, the context frames and the frozen B2 forecast
+$\hat{y}$, with per-frame noise levels injected by FiLM~\cite{perez2018} through sinusoidal embeddings. Following
+residual corrective diffusion~\cite{mardani2025}, the generator models the residual
+\begin{equation}
+x_0^{(\ell)} = \bigl(y^{(\ell)} - \hat{y}^{(\ell)}\bigr) / \sigma_\ell ,
+\end{equation}
+where $\ell$ indexes lead time and $\sigma_\ell$ is the training-set standard deviation of the residual. B2 thus
+supplies the large-scale evolution and the generator supplies the detail and spread that B2 averages away. With
+$\epsilon\sim\mathcal{N}(0,I)$ and $x_t=(1-t)\,x_0+t\,\epsilon$, the rectified-flow (flow-matching)
+objective~\cite{liu2023,lipman2023} is
+\begin{equation}
+\mathcal{L}(\theta) = \mathbb{E}_{t,x_0,\epsilon}\,\bigl\lVert v_\theta(x_t,t,c) - (\epsilon - x_0)\bigr\rVert_2^2 ,
+\end{equation}
+where $c$ denotes the conditioning (context frames and $\hat{y}$) and $t$ follows a logit-normal
+distribution~\cite{esser2024}. Samples are obtained by integrating $\mathrm{d}x/\mathrm{d}t=v_\theta$ from $t=1$ to $0$
+with 20 Euler steps, $x_{t-\Delta}=x_t-\Delta\,v_\theta(x_t,t,c)$; each ensemble member is an independent sample.
+
+\begin{itemize}
+\item \emph{B3 (shared noise)} draws one $t$ per sample, shared by all 12 future frames, and denoises them jointly.
+\item \emph{M1 (diffusion forcing)} draws an independent $t$ for every future frame during training~\cite{chen2024}. At
+inference a pyramid schedule denoises nearer leads first, each frame lagging the previous one by one step, so later
+frames are generated conditioned on cleaner earlier frames. The same checkpoint can fill gaps by holding observed
+frames at $t=0$ (implemented and unit-tested, but not evaluated here).
+\end{itemize}
+
+\subsection{Conformal Calibration (M4)}
+For each model and lead time let $[l_i,h_i]$ be the central 90\,\% range of the ensemble at pixel $i$ (zero width for
+deterministic models). On Val (every fourth pixel) we compute the conformity scores
+$s_i=\max(l_i-y_i,\;y_i-h_i)$ and the calibrated interval
+\begin{equation}
+C_i = [\,l_i-\hat{q},\; h_i+\hat{q}\,], \qquad
+\hat{q} = \mathrm{Quantile}\Bigl(\{s_i\};\,\tfrac{\lceil (n+1)(1-\alpha)\rceil}{n}\Bigr),
+\end{equation}
+with $\alpha=0.1$, as in conformalized quantile regression~\cite{romano2019,angelopoulos2023}. Storm probabilities
+$P(\Tb<235~\mathrm{K})=k/M$ are recalibrated per lead by histogram binning on Val (Laplace-smoothed observed frequency
+for each $k$). The guarantee is marginal and assumes that Val and Test are exchangeable; we verify it empirically on Test.
+
+\subsection{Training}
+All models use AdamW, a linear warm-up with cosine decay to 10\,\% of the peak learning rate, batch size 16, gradient
+clipping at 1.0, exponential moving-average weights (decay 0.999) and fp16 mixed precision with gradient scaling on a
+single NVIDIA T4 GPU. B2: learning rate $3\times10^{-4}$, 20\,000 steps (2.1~h); the checkpoint with the lowest Val MAE
+at 60~min (step 10\,000) was kept. B3 and M1: learning rate $2\times10^{-4}$, 30\,000 steps (5.1 and 5.3~h); the
+checkpoint with the lowest Val CRPS at 60~min on 48 Val windows (4 members, 10 steps) was kept (M1: step 14\,000; B3:
+step 24\,000). Training curves are shown in Fig.~\ref{fig:training}. Seeds, configurations and code versions are
+recorded for every run.
+
+% ============================================================================================================
+\section{Evaluation}
+
+All methods are scored by one harness on un-normalized $\Tb$.
+\emph{Pointwise:} MAE and RMSE of the ensemble mean.
+\emph{Categorical:} critical success index (CSI), probability of detection and false-alarm ratio (FAR) for
+$\Tb<235$~K and $<220$~K, with counts pooled over members, and the fractions skill score (FSS)~\cite{roberts2008} at
+10, 30 and 50~km.
+\emph{Probabilistic:} the fair CRPS~\cite{ferro2014} of an $M$-member ensemble $\{x_m\}$,
+\begin{equation}
+\mathrm{CRPS}_\mathrm{F} = \frac{1}{M}\sum_{m=1}^{M}\lvert x_m-y\rvert - \frac{1}{2M(M-1)}\sum_{m=1}^{M}\sum_{m'=1}^{M}\lvert x_m-x_{m'}\rvert ,
+\end{equation}
+which equals the MAE for a deterministic forecast; the spread--skill ratio
+$\sqrt{(M+1)/M}\;\bar{\sigma}/\mathrm{RMSE}$ with the finite-ensemble correction~\cite{fortin2014}, where $\bar{\sigma}$
+is the root-mean ensemble variance; rank histograms; and the reliability and Brier score of $P(\Tb<235~\mathrm{K})$.
+\emph{Realism:} radially averaged power spectral density (PSD) and PSD-hf, the ratio of forecast to observed power in
+the upper half of the wavenumbers (1 means as much fine-scale structure as observed).
+\emph{Convective initiation (CI):} connected cold objects ($\geq4$ pixels) in the forecast that do not overlap any
+object advected from the last context frame, matched to observed new objects within 30~km and $\pm30$~min.
+\emph{Uncertainty:} 95\,\% confidence intervals from a day-block bootstrap, which resamples whole days with
+replacement (the same days for every model; 2000 resamples), because overlapping hourly windows within a day are
+strongly correlated. Model differences are bootstrapped as paired differences on the same forecasts.
+
+% ============================================================================================================
+\section{Results}
+
+\begin{table*}[!t]
+\caption{Test Results (2--18 August 2025, \NTest{} Forecasts on \NDays{} Days) at 60 and 180~min Lead. Generative
+Models Use 8 Members; CRPS Equals MAE for Deterministic Forecasts. Bold: Best per Column. Brackets: 95\,\% Day-Block
+Bootstrap Confidence Interval. PSD-hf: Forecast/Observed Power in the Upper Half of the Wavenumbers}
+\label{tab:main}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/main.tex}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_leads.png}
+\caption{Test scores by lead time: MAE of the ensemble mean (left), fair CRPS (center) and CSI for $\Tb<235$~K (right).}
+\label{fig:leads}
+\end{figure*}
+
+\subsection{Accuracy and Realism}
+Table~\ref{tab:main} and Fig.~\ref{fig:leads} summarize the Test results. All learned models clearly beat the
+baselines: at 60~min the MAE of the UNet is 38\,\% below that of optical flow and that of the generators 35\,\% below.
+The UNet has the lowest MAE and the best categorical scores, as expected of a model trained to minimize a pixel loss,
+but it achieves this by smoothing: at 180~min it retains only 1.4\,\% of the observed high-frequency power
+(Fig.~\ref{fig:realism}) and its forecasts resemble a smeared average (Fig.~\ref{fig:case}). The generators give up
+0.2--0.3~K of MAE but retain 55--66\,\% of the fine-scale power, comparable to or above optical flow (42\,\%), which
+merely displaces the observed texture.
+
+Once uncertainty is taken into account the ranking reverses: the CRPS of the generators is 28--29\,\% below that of
+the UNet at 60~min and 27\,\% below at 180~min, and both their raw and calibrated Brier scores for storm probability
+are the lowest of all models (Table~\ref{tab:prob}). The paired bootstrap intervals of Table~\ref{tab:diffs} show that
+the MAE, CRPS and CSI differences between the generators and the UNet, in both directions, exceed day-to-day sampling
+variability.
+
+\begin{table*}[!t]
+\caption{Paired Differences on Test (Model A Minus Model B; Day-Block Bootstrap, Estimate Over 95\,\% CI).
+Negative MAE/CRPS and Positive CSI Differences Favour Model A. $^\dagger$: CI Includes Zero}
+\label{tab:diffs}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/diffs.tex}
+\end{table*}
+
+\subsection{Calibration}
+The raw ensembles are under-dispersed: the spread--skill ratio falls from about 0.87 at 15~min to 0.7 at 180~min
+(Fig.~\ref{fig:realism}c), and the central 90\,\% range of the eight members contains the truth only 57--71\,\% of the
+time (65--69\,\% at 60~min; Fig.~\ref{fig:calibration}b). Conformal widening fitted on Val corrects this: on Test the
+calibrated 90\,\% intervals of M1, B3 and B2 cover the truth 88.4--91.6\,\%, 88.8--91.6\,\% and 87.6--91.4\,\% of the
+time across all 12 lead times, within the $\pm3$\,\% target (Table~\ref{tab:prob}, Fig.~\ref{fig:calibration}a). For the
+baselines coverage drifts below the target at long leads (persistence 85.1\,\%, optical flow 85.9\,\% at 180~min), and
+their intervals are much wider (38--42~K against 24--25~K at 60~min). The storm probabilities of the generators are
+close to reliable before recalibration (Fig.~\ref{fig:calibration}c); recalibration changes their Brier score little,
+whereas it helps the deterministic models more.
+
+\begin{table*}[!t]
+\caption{Probabilistic Quality on Test. Coverage of Nominal 90\,\% Intervals: Raw (Ensemble Range) and After
+Split-Conformal Calibration on Val}
+\label{tab:prob}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/prob.tex}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_calibration.png}
+\caption{Calibration on Test. (a) Coverage of conformal 90\,\% intervals by lead time (band: 87--93\,\% target).
+(b) Raw ensemble range (dashed) versus conformal interval (solid) for the generators. (c) Reliability of the
+uncalibrated $P(\Tb<235~\mathrm{K})$ at 60~min.}
+\label{fig:calibration}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_realism.png}
+\caption{Realism and spread on Test. (a) Radially averaged power spectra at 180~min. (b) Fraction of the observed
+high-wavenumber power retained, by lead time. (c) Spread--skill ratio of the generative ensembles (1 is ideal).}
+\label{fig:realism}
+\end{figure*}
+
+\subsection{Convective Initiation}
+New storms remain the hardest target (Table~\ref{tab:ciobj}). Optical flow cannot create objects and the UNet rarely
+does; the generators predict new cold objects and match 8--9\,\% of the observed new objects, two to three times the
+rate of the UNet, but most of their predicted objects are false alarms (FAR 0.88--0.90). The generators thus express
+that new storms are possible somewhere, but not yet where; this agrees with their probability maps, which are reliable
+in aggregate but diffuse for new cells.
+
+\begin{table}[!t]
+\caption{Convective-Initiation Objects on Test ($\Tb<235$~K, $\geq4$ Pixels, Matched Within 30~km and $\pm30$~min;
+Counts Pooled Over Members)}
+\label{tab:ciobj}
+\centering\footnotesize
+\input{tables/ciobj.tex}
+\end{table}
+
+\subsection{Ablations}
+\emph{Per-frame versus shared noise (M1 versus B3).} With the same backbone, data and training budget the two
+generators are within 2\,\% on CRPS and 1\,\% on MAE. B3 is slightly better on the pointwise and probabilistic scores
+and, because both are evaluated on the same forecasts, the gap is statistically clear although small (CRPS at 60~min
+$-0.06$~K, 95\,\% CI $[-0.06,-0.05]$; at 180~min $-0.03$~K, $[-0.06,-0.01]$; Table~\ref{tab:diffs}). M1 retains more
+fine-scale power from 30~min onwards (0.66 against 0.55 at 180~min, Fig.~\ref{fig:realism}b) and costs about 50\,\%
+more sampling time because of the pyramid schedule (Table~\ref{tab:cost}). On this task per-frame noise therefore buys
+realism rather than accuracy; its main advantage is functional (gap filling and conditioning on any subset of frames
+from one checkpoint), which we did not evaluate.
+
+\emph{Residual target.} A shorter preliminary M1 run that generated the increment over the last observed frame
+instead of the residual over the UNet (15\,000 steps on 3250 training windows) reached a Val MAE of 7.0~K and CRPS of
+4.80~K averaged over all leads, against 5.8~K and 3.9~K at 60~min for the residual models. The runs differ in data and
+length, so this indicates, but does not isolate, the benefit of the UNet residual.
+
+\emph{Validation versus test.} Rankings and magnitudes agree between the validation week and the test period
+(Table~\ref{tab:val}), so model selection on one July week transferred to August; categorical scores are higher on
+Test, where cold cloud was more widespread.
+
+\begin{table}[!t]
+\caption{Cost. Generator Parameters Include the Frozen 12.0\,M-Parameter UNet; Seconds per Forecast Are for All
+Members on an NVIDIA T4. On a Laptop CPU, M1 Takes About 112~s for 8 Members $\times$ 20 Steps}
+\label{tab:cost}
+\centering\footnotesize
+\input{tables/cost.tex}
+\end{table}
+
+\begin{table}[!t]
+\caption{Validation (1--7 July 2025, 164 Forecasts) Versus Test at 60-min Lead}
+\label{tab:val}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/val.tex}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_training.png}
+\caption{Validation curves during training: UNet MAE at 60~min (left) and generator CRPS at 60~min on 48 Val
+windows with 4 members (right).}
+\label{fig:training}
+\end{figure}
+
+% ============================================================================================================
+\section{Case Study: The Wayanad Landslide Night}
+
+On the night of 29--30 July 2024, persistent convection over the Western Ghats of Kerala produced the extreme rainfall
+that triggered the Wayanad landslides around 01:00--04:00 IST on 30 July. These dates lie in the buffer excluded from
+training. Fig.~\ref{fig:case} shows the forecast issued at 23:30 IST on 29 July (18:00 UTC). Optical flow moves the
+existing storms coherently but cannot change them; the UNet keeps the storms roughly in place but dissolves them into
+smooth blobs; the M1 members preserve the structure and intensity of the storms while differing in their details, and
+the M1 storm-probability map follows the observed cold cloud over the Ghats and the band between Bengaluru and Chennai
+through 3~h. Across the three Wayanad forecasts (20:30, 23:30 and 02:30 IST), M1 assigned a storm probability of at
+least 0.5 to 80--86\,\% of the pixels observed to be stormy 1~h later and to 57--70\,\% of those 3~h later
+(Table~\ref{tab:cases}). The same holds for the four Test-period cases with the largest storm area.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_case_wayanad.png}
+\caption{Wayanad, forecast issued 29 July 2024, 23:30 IST. Rows: lead time $+60$, $+120$ and $+180$~min. Columns:
+observed, optical flow, UNet, two M1 members and M1 storm probability (blue outline: observed $\Tb<235$~K).
+Triangle: Wayanad. Contains modified EUMETSAT Meteosat-9 data.}
+\label{fig:case}
+\end{figure*}
+
+\begin{table*}[!t]
+\caption{Case Studies. Storm Area: Fraction of the Tile With $\Tb<235$~K at $+60$~min. Last Two Columns: Share of
+Observed Storm Pixels to Which M1 Assigned $P(\Tb<235~\mathrm{K})\geq0.5$}
+\label{tab:cases}
+\centering\footnotesize
+\input{tables/cases.tex}
+\end{table*}
+
+% ============================================================================================================
+\section{Limitations}
+\label{sec:limits}
+
+\emph{Data volume and period.} Training uses three Julys (8883 valid scans), about a quarter of the planned
+June--September seasons; validation is a single week and the test period 17 days of one August, so the confidence
+intervals reflect day-to-day variability within that period only. An out-of-season case (Cyclone Michaung, December
+2023) was not run.
+
+\emph{Inputs.} Only the 10.8~\textmu m channel is used. Water-vapour channels, ERA5 environmental fields (convective
+available potential energy, column water, winds) and static fields, which are expected to matter most for convective
+initiation, were not used. There is no parallax correction.
+
+\emph{Scope not completed.} A one-step CRPS-trained generator, quantitative gap-filling and temporal
+super-resolution scores, and rainfall verification against GPM IMERG were planned but not finished; we make no claims
+about them.
+
+\emph{Convective initiation} scores are low for all methods and the CI false-alarm ratio of the generators is high.
+
+\emph{Calibration} is marginal over pixels and forecasts; neighbouring pixels are correlated, and coverage in other
+seasons or regions is not guaranteed. The raw ensembles are under-dispersed, so the conformal step is required.
+
+\emph{Brightness temperature is not rainfall.} Cold cloud tops are a proxy for convection; $\Tb<235$~K also flags thick
+anvils that may not rain heavily.
+
+% ============================================================================================================
+\section{Conclusion}
+
+On held-out monsoon data a deterministic UNet gives the lowest average error, but only a generative model produces
+forecasts that look like real cloud fields and quantify their uncertainty. Residual rectified-flow generators built on
+the UNet reduce the probabilistic error by about 28\,\%, retain most of the observed fine-scale structure and, after
+split-conformal calibration on a separate week, give 90\,\% intervals whose coverage stays within $\pm3$\,\% at every
+lead time up to 3~h. Per-frame noise (diffusion forcing) produced sharper fields than shared noise at a small but
+statistically clear cost in accuracy. The clearest gap is convective initiation; environmental conditioning (water
+vapour, instability, winds), more seasons and rainfall verification are the next steps.
+
+\section*{Data and Code Availability}
+Code, configurations, tests and the demonstrator are available in the project repository. Meteosat-9 data are
+available from the EUMETSAT Data Store under the EUMETSAT licence and are not redistributed; the figures contain
+modified EUMETSAT data. Coastlines: Natural Earth (public domain). Computing: Kaggle notebooks (NVIDIA T4).
+
+% ============================================================================================================
+% References in order of first citation (IEEE style).
+% TODO(refs): add author lists for fy4a2024, iodc2025, goes2025 and insat2026 (not given in the project brief).
+\begin{thebibliography}{99}
+
+\bibitem{machado1998}
+L.~A.~T. Machado, W.~B. Rossow, R.~L. Guedes, and A.~W. Walker, ``Life cycle variations of mesoscale convective
+systems over the Americas,'' \emph{Mon. Weather Rev.}, vol.~126, pp.~1630--1654, 1998.
+
+\bibitem{pulkkinen2019}
+S.~Pulkkinen \emph{et~al.}, ``Pysteps: An open-source Python library for probabilistic precipitation nowcasting
+(v1.0),'' \emph{Geosci. Model Dev.}, vol.~12, pp.~4185--4219, 2019.
+
+\bibitem{ravuri2021}
+S.~Ravuri \emph{et~al.}, ``Skilful precipitation nowcasting using deep generative models of radar,'' \emph{Nature},
+vol.~597, pp.~672--677, 2021.
+
+\bibitem{leinonen2023}
+J.~Leinonen, U.~Hamann, D.~Nerini, U.~Germann, and G.~Franch, ``Latent diffusion models for generative precipitation
+nowcasting with accurate uncertainty quantification,'' 2023, \emph{arXiv:2304.12891}.
+
+\bibitem{fy4a2024}
+``Four-hour thunderstorm nowcasting using a deep diffusion model of satellite data,'' 2024, \emph{arXiv:2404.10512}.
+
+\bibitem{iodc2025}
+``Deterministic nowcasting of geostationary IR brightness temperature using a 3D U-Net diffusion model,''
+\emph{Sci. Rep.}, 2025.
+
+\bibitem{goes2025}
+``How to use score-based diffusion in earth system science: A satellite nowcasting example,'' 2025,
+\emph{arXiv:2505.10432}.
+
+\bibitem{insat2026}
+``An LSTM-based model for the prediction of INSAT-3DR satellite images for nowcasting,'' \emph{MAUSAM}, vol.~77,
+no.~3, 2026.
+
+\bibitem{chen2024}
+B.~Chen, D.~Mart\'{\i}~Mons\'{o}, Y.~Du, M.~Simchowitz, R.~Tedrake, and V.~Sitzmann, ``Diffusion forcing: Next-token
+prediction meets full-sequence diffusion,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2024.
+
+\bibitem{schmetz2002}
+J.~Schmetz \emph{et~al.}, ``An introduction to Meteosat Second Generation (MSG),'' \emph{Bull. Amer. Meteorol. Soc.},
+vol.~83, pp.~977--992, 2002.
+
+\bibitem{ronneberger2015}
+O.~Ronneberger, P.~Fischer, and T.~Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in
+\emph{Proc. Med. Image Comput. Comput.-Assist. Interv. (MICCAI)}, 2015.
+
+\bibitem{perez2018}
+E.~Perez, F.~Strub, H.~de~Vries, V.~Dumoulin, and A.~Courville, ``FiLM: Visual reasoning with a general conditioning
+layer,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, 2018.
+
+\bibitem{mardani2025}
+M.~Mardani \emph{et~al.}, ``Residual corrective diffusion modeling for km-scale atmospheric downscaling,''
+\emph{Commun. Earth Environ.}, vol.~6, 2025.
+
+\bibitem{liu2023}
+X.~Liu, C.~Gong, and Q.~Liu, ``Flow straight and fast: Learning to generate and transfer data with rectified flow,''
+in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2023.
+
+\bibitem{lipman2023}
+Y.~Lipman, R.~T.~Q. Chen, H.~Ben-Hamu, M.~Nickel, and M.~Le, ``Flow matching for generative modeling,'' in
+\emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2023.
+
+\bibitem{esser2024}
+P.~Esser \emph{et~al.}, ``Scaling rectified flow transformers for high-resolution image synthesis,'' in \emph{Proc.
+Int. Conf. Mach. Learn. (ICML)}, 2024.
+
+\bibitem{romano2019}
+Y.~Romano, E.~Patterson, and E.~Cand\`{e}s, ``Conformalized quantile regression,'' in \emph{Proc. Adv. Neural Inf.
+Process. Syst. (NeurIPS)}, 2019.
+
+\bibitem{angelopoulos2023}
+A.~N. Angelopoulos and S.~Bates, ``Conformal prediction: A gentle introduction,'' \emph{Found. Trends Mach. Learn.},
+vol.~16, no.~4, 2023.
+
+\bibitem{roberts2008}
+N.~M. Roberts and H.~W. Lean, ``Scale-selective verification of rainfall accumulations from high-resolution forecasts
+of convective events,'' \emph{Mon. Weather Rev.}, vol.~136, pp.~78--97, 2008.
+
+\bibitem{ferro2014}
+C.~A.~T. Ferro, ``Fair scores for ensemble forecasts,'' \emph{Q. J. R. Meteorol. Soc.}, vol.~140, pp.~1917--1923,
+2014.
+
+\bibitem{fortin2014}
+V.~Fortin, M.~Abaza, F.~Anctil, and R.~Turcotte, ``Why should ensemble spread match the RMSE of the ensemble mean?''
+\emph{J. Hydrometeorol.}, vol.~15, pp.~1708--1713, 2014.
+
+\end{thebibliography}
+
+\end{document}

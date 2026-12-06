@@ -451,7 +451,7 @@ def print_pdf(html_path: Path, pdf_path: Path) -> bool:
     return pdf_path.exists()
 
 
-def main():
+def arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=str(REPO / "kaggle_runs/final_run2"))
     ap.add_argument("--train-runs", default=str(REPO / "kaggle_runs"))
@@ -459,7 +459,11 @@ def main():
     ap.add_argument("--ci", default=str(REPO / "docs/reports/ci_test.json"))
     ap.add_argument("--zarr-dir", default=str(REPO / "data/zarr/meteosat_iodc"))
     ap.add_argument("--paper", default=str(REPO / "docs/reports/paper.md"))
-    a = ap.parse_args()
+    return ap
+
+
+def build_inputs(a) -> tuple[dict, dict, dict | None]:
+    """Draw every figure and return (markdown table substitutions, test runs, CI json). Shared with build_ieee."""
     FIG.mkdir(parents=True, exist_ok=True)
     (OUT / "figs").mkdir(parents=True, exist_ok=True)
     test, val = harness_runs(Path(a.runs), "test"), harness_runs(Path(a.runs), "val")
@@ -480,6 +484,12 @@ def main():
             "TABLE_CIOBJ": table_ci_objects(test), "TABLE_COST": table_cost(test), "TABLE_DIFFS": table_diffs(ci),
             "TABLE_CASES": table_cases(Path(a.cases)), "TABLE_DATA": table_data(Path(a.zarr_dir)),
             "N_DAYS": str(ci["n_days"]) if ci else "17", "N_TEST": str(metrics(next(iter(test.values())))["info"]["n_samples"])}
+    return subs, test, ci
+
+
+def main():
+    a = arg_parser().parse_args()
+    subs, _, _ = build_inputs(a)
     md = Path(a.paper).read_text(encoding="utf-8")
     for k, v in subs.items():
         md = md.replace("{{" + k + "}}", v)
