@@ -19,16 +19,15 @@
 \newcommand{\Tb}{T_{\mathrm{b}}}
 
 \markboth{IEEE Transactions on Geoscience and Remote Sensing}%
-{G and Ranjan: Calibrated Generative Nowcasting of Indian Monsoon Convection}
+{Girish and Ranjan: Calibrated Generative Nowcasting of Indian Monsoon Convection}
 
 \begin{document}
 
 \title{Chase the Cloud: Calibrated Generative Nowcasting of Indian Monsoon Convection From Meteosat-9 Infrared Imagery}
 
-% TODO(authors): confirm names, order and affiliation before submission.
-\author{Ajay~G and Akshat~Ranjan%
-\thanks{The authors are with the AIML Lab Experiential Learning programme, RV College of Engineering,
-Bengaluru 560059, India.}%
+\author{Ajay~Girish and Akshat~Ranjan%
+\thanks{A.~Girish and A.~Ranjan are with the Department of Computer Science and Engineering, RV College of
+Engineering, Bengaluru 560059, India (e-mail: ajaygirish.cs24@rvce.edu.in; akshatranjan.cs24@rvce.edu.in).}%
 \thanks{This work contains modified EUMETSAT Meteosat-9 data (2022--2025).}}
 
 \maketitle
@@ -60,20 +59,20 @@ diffusion models, ensemble forecasting, conformal prediction, Indian monsoon.
 
 \IEEEPARstart{D}{eep} convection drives most of the extreme rainfall of the Indian summer monsoon. Its short life
 and small scale make the first few hours the hardest to forecast: numerical models need hours to assimilate new
-observations, whereas the storms that triggered the Wayanad (Kerala) landslides of 30 July 2024, which killed more than
-200 people, developed overnight within a few hours. Geostationary satellites observe such storms every 10--30~min.
-Cold cloud tops in the thermal infrared, with brightness temperature $\Tb$ below about 235~K, are a standard proxy
-for deep convection~\cite{machado1998}, so nowcasting the infrared image is a useful step towards nowcasting the
-storms themselves.
+observations, whereas convective rainfall can intensify within a few hours. The Mundakkai--Chooralmala (Wayanad,
+Kerala) landslides of 30 July 2024 were triggered by such rainfall on 29--30 July, falling on ground saturated by two
+weeks of antecedent rain~\cite{ramesh2025}. Geostationary satellites observe these storms every 10--30~min. Cold
+cloud tops in the thermal infrared, with brightness temperature $\Tb$ at or below about 235~K, are a standard
+criterion for deep convective systems~\cite{nunez2024}, so nowcasting the infrared image is a useful step towards
+nowcasting the storms themselves.
 
-Classical satellite nowcasting extrapolates the observed motion with optical flow~\cite{pulkkinen2019}; it cannot
-create new storms and is blind to growth and decay. Deep deterministic networks trained with pixel losses reduce
-average errors but blur the forecast, because under uncertainty the error-minimizing prediction is an average of the
-possible futures. Generative models, such as adversarial networks~\cite{ravuri2021} and diffusion
-models~\cite{leinonen2023}, instead sample sharp, plausible futures. Diffusion nowcasting of geostationary imagery
-has been demonstrated for FengYun-4A~\cite{fy4a2024}, Meteosat Indian Ocean Data Coverage (IODC), in a deterministic
-setting~\cite{iodc2025}, and GOES~\cite{goes2025}. Published work based on INSAT-3DR imagery over India uses recurrent
-networks and optical flow~\cite{insat2026}.
+Classical nowcasting extrapolates the observed motion with optical flow, as in the open-source pysteps
+library~\cite{imhoff2023}; it cannot create new storms and is blind to growth and decay. Deterministic deep networks
+reduce average errors but blur the forecast, because under uncertainty the error-minimizing prediction is an average
+of the possible futures. Generative models instead sample sharp, plausible futures, and diffusion models have recently
+been applied to geostationary infrared imagery~\cite{dai2024,gorooh2026,chase2025}. Over India, published
+satellite-image nowcasting uses recurrent networks on INSAT-3DR imagery~\cite{saxena2026}, and to our knowledge no
+calibrated generative ensemble has been evaluated on monsoon convection.
 
 This study was planned around INSAT-3DR/3DS imagery; because that archive was not accessible to us, we use the
 openly licensed Meteosat-9 IODC stream, which covers India at 15-min cadence. Our contributions are as follows.
@@ -94,11 +93,40 @@ this as a first study rather than a priority claim, and Section~\ref{sec:limits}
 were not completed.
 
 % ============================================================================================================
+\section{Related Work}
+
+\subsection{Deep Learning Nowcasting}
+Deterministic space--time networks such as Earthformer~\cite{gao2022} and MetNet-3~\cite{andrychowicz2023} improve
+on extrapolation for radar and multi-source nowcasting. Satellite inputs are increasingly fused with radar and
+lightning for thunderstorm hazards~\cite{leinonen2023b,sun2023}. NowcastNet~\cite{zhang2023} combines a physical
+evolution operator with a generative network to nowcast extreme radar precipitation. Over India, an LSTM predicts
+INSAT-3DR infrared images up to 2~h ahead~\cite{saxena2026}.
+
+\subsection{Generative and Diffusion Nowcasting}
+Latent diffusion models produce probabilistic radar nowcasts with useful uncertainty
+estimates~\cite{leinonen2023,gao2023}. DiffCast~\cite{yu2024} decomposes precipitation into a deterministic component
+from any backbone and a stochastic residual modelled by diffusion; CorrDiff~\cite{mardani2025} uses the same
+residual idea for km-scale downscaling. For geostationary imagery, a diffusion model nowcasts FengYun-4A convection up
+to 4~h~\cite{dai2024}; a 3-D U-Net diffusion model nowcasts SEVIRI IODC brightness temperature over the United Arab
+Emirates, scored through its ensemble mean~\cite{gorooh2026}; and on GOES, a CorrDiff-style residual diffusion model
+outperforms a U-Net~\cite{chase2025}. Rectified-flow transformers have recently set the state of the art on the SEVIR
+radar benchmark~\cite{schusterbauer2026}. Our generators build on rectified flow~\cite{liu2023,lipman2023} and on
+diffusion forcing~\cite{chen2024}, which assigns each frame of a sequence its own noise level; to our knowledge,
+per-frame noise has not previously been evaluated for satellite nowcasting.
+
+\subsection{Probabilistic Evaluation and Calibration}
+Medium-range machine-learning ensembles are trained or judged with the fair CRPS and spread--skill
+diagnostics~\cite{price2025,lang2024,alet2025}. Neighbourhood verification with the FSS has been extended to
+ensembles~\cite{necker2024}. Conformal prediction~\cite{angelopoulos2023} gives distribution-free intervals and has
+been applied as post-processing to neural weather models~\cite{gopakumar2024}; we apply it per lead time to generative
+nowcast ensembles and verify coverage on a later, held-out period.
+
+% ============================================================================================================
 \section{Data}
 
 \subsection{Imagery}
 We use Meteosat-9 SEVIRI Level 1.5 IODC data (EUMETSAT collection EO:EUM:DAT:MSG:HRSEVIRI-IODC; sub-satellite point
-45.5$^\circ$E)~\cite{schmetz2002}. Each 15-min full-disk scan is calibrated to brightness temperature and area-averaged
+45.5$^\circ$E)~\cite{eumetsat2025}. Each 15-min full-disk scan is calibrated to brightness temperature and area-averaged
 from the native grid of about 3~km onto a regular 0.1$^\circ$ grid over 65--95$^\circ$E, 5--28$^\circ$N
 ($300\times230$ pixels, about 11~km per pixel). Only the 10.8~\textmu m window channel (IR\_108) is used, as input and
 as target. Missing scans are kept on a regular 15-min timeline with a validity mask and are never interpolated. In
@@ -130,18 +158,19 @@ metrics use $\Tb$ in kelvin.
 
 \subsection{Baselines}
 B0 (persistence) repeats the last valid frame. B1 (optical flow) estimates a motion field with the Lucas--Kanade
-method of pysteps from the last three frames and advects the last frame semi-Lagrangianly~\cite{pulkkinen2019}.
+method of pysteps from the last three frames and advects the last frame semi-Lagrangianly, using the pysteps implementation~\cite{imhoff2023}.
 
 \subsection{Deterministic UNet (B2)}
-A 2-D UNet~\cite{ronneberger2015} (base width 48, channel multipliers 1-2-4-4, two residual blocks per level,
+A 2-D UNet encoder--decoder (base width 48, channel multipliers 1-2-4-4, two residual blocks per level,
 12.0\,M parameters) takes the 8 context frames as channels and predicts the 12 future frames as increments over the
 last observed frame, trained with an $L_1$ loss. It is the expected accurate-on-average but blurry baseline.
 
 \subsection{Residual Rectified-Flow Generators (B3, M1)}
 Both generators share one backbone: a conditional UNet (base width 64, multipliers 1-2-4-4, two blocks per level;
 23.6\,M trainable parameters) whose input is the noisy future frames, the context frames and the frozen B2 forecast
-$\hat{y}$, with per-frame noise levels injected by FiLM~\cite{perez2018} through sinusoidal embeddings. Following
-residual corrective diffusion~\cite{mardani2025}, the generator models the residual
+$\hat{y}$, with per-frame noise levels injected through sinusoidal embeddings and feature-wise scale and shift, as in
+noise-conditioned diffusion UNets~\cite{karras2022}. Following residual diffusion over a deterministic
+forecast~\cite{yu2024,mardani2025,chase2025}, the generator models the residual
 \begin{equation}
 x_0^{(\ell)} = \bigl(y^{(\ell)} - \hat{y}^{(\ell)}\bigr) / \sigma_\ell ,
 \end{equation}
@@ -172,7 +201,7 @@ $s_i=\max(l_i-y_i,\;y_i-h_i)$ and the calibrated interval
 C_i = [\,l_i-\hat{q},\; h_i+\hat{q}\,], \qquad
 \hat{q} = \mathrm{Quantile}\Bigl(\{s_i\};\,\tfrac{\lceil (n+1)(1-\alpha)\rceil}{n}\Bigr),
 \end{equation}
-with $\alpha=0.1$, as in conformalized quantile regression~\cite{romano2019,angelopoulos2023}. Storm probabilities
+with $\alpha=0.1$, as in conformalized quantile regression~\cite{angelopoulos2023}. Storm probabilities
 $P(\Tb<235~\mathrm{K})=k/M$ are recalibrated per lead by histogram binning on Val (Laplace-smoothed observed frequency
 for each $k$). The guarantee is marginal and assumes that Val and Test are exchangeable; we verify it empirically on Test.
 
@@ -191,14 +220,14 @@ recorded for every run.
 All methods are scored by one harness on un-normalized $\Tb$.
 \emph{Pointwise:} MAE and RMSE of the ensemble mean.
 \emph{Categorical:} critical success index (CSI), probability of detection and false-alarm ratio (FAR) for
-$\Tb<235$~K and $<220$~K, with counts pooled over members, and the fractions skill score (FSS)~\cite{roberts2008} at
+$\Tb<235$~K and $<220$~K, with counts pooled over members, and the fractions skill score (FSS)~\cite{necker2024} at
 10, 30 and 50~km.
-\emph{Probabilistic:} the fair CRPS~\cite{ferro2014} of an $M$-member ensemble $\{x_m\}$,
+\emph{Probabilistic:} the fair CRPS~\cite{lang2024} of an $M$-member ensemble $\{x_m\}$,
 \begin{equation}
 \mathrm{CRPS}_\mathrm{F} = \frac{1}{M}\sum_{m=1}^{M}\lvert x_m-y\rvert - \frac{1}{2M(M-1)}\sum_{m=1}^{M}\sum_{m'=1}^{M}\lvert x_m-x_{m'}\rvert ,
 \end{equation}
-which equals the MAE for a deterministic forecast; the spread--skill ratio
-$\sqrt{(M+1)/M}\;\bar{\sigma}/\mathrm{RMSE}$ with the finite-ensemble correction~\cite{fortin2014}, where $\bar{\sigma}$
+which equals the MAE for a deterministic forecast; the spread--skill ratio~\cite{price2025}, computed as
+$\sqrt{(M+1)/M}\;\bar{\sigma}/\mathrm{RMSE}$ with a finite-ensemble correction factor, where $\bar{\sigma}$
 is the root-mean ensemble variance; rank histograms; and the reliability and Brier score of $P(\Tb<235~\mathrm{K})$.
 \emph{Realism:} radially averaged power spectral density (PSD) and PSD-hf, the ratio of forecast to observed power in
 the upper half of the wavenumbers (1 means as much fine-scale structure as observed).
@@ -390,7 +419,7 @@ intervals reflect day-to-day variability within that period only. An out-of-seas
 available potential energy, column water, winds) and static fields, which are expected to matter most for convective
 initiation, were not used. There is no parallax correction.
 
-\emph{Scope not completed.} A one-step CRPS-trained generator, quantitative gap-filling and temporal
+\emph{Scope not completed.} A one-step CRPS-trained generator~\cite{lang2024,alet2025}, quantitative gap-filling and temporal
 super-resolution scores, and rainfall verification against GPM IMERG were planned but not finished; we make no claims
 about them.
 
@@ -419,60 +448,84 @@ available from the EUMETSAT Data Store under the EUMETSAT licence and are not re
 modified EUMETSAT data. Coastlines: Natural Earth (public domain). Computing: Kaggle notebooks (NVIDIA T4).
 
 % ============================================================================================================
-% References in order of first citation (IEEE style).
-% TODO(refs): add author lists for fy4a2024, iodc2025, goes2025 and insat2026 (not given in the project brief).
+% References in order of first citation (IEEE style); all published 2022 or later.
 \begin{thebibliography}{99}
 
-\bibitem{machado1998}
-L.~A.~T. Machado, W.~B. Rossow, R.~L. Guedes, and A.~W. Walker, ``Life cycle variations of mesoscale convective
-systems over the Americas,'' \emph{Mon. Weather Rev.}, vol.~126, pp.~1630--1654, 1998.
+\bibitem{ramesh2025}
+M.~V. Ramesh \emph{et~al.}, ``Mundakkai-Chooralmala landslide: Assessment of initiation, progression, and impact,''
+\emph{Sci. Rep.}, vol.~15, 2025, doi: 10.1038/s41598-025-07828-3.
 
-\bibitem{pulkkinen2019}
-S.~Pulkkinen \emph{et~al.}, ``Pysteps: An open-source Python library for probabilistic precipitation nowcasting
-(v1.0),'' \emph{Geosci. Model Dev.}, vol.~12, pp.~4185--4219, 2019.
+\bibitem{nunez2024}
+K.~M. N\'{u}\~{n}ez~Ocasio and Z.~L. Moon, ``TAMS: A tracking, classifying, and variable-assigning algorithm for
+mesoscale convective systems in simulated and satellite-derived datasets,'' \emph{Geosci. Model Dev.}, vol.~17,
+pp.~6035--6049, 2024, doi: 10.5194/gmd-17-6035-2024.
 
-\bibitem{ravuri2021}
-S.~Ravuri \emph{et~al.}, ``Skilful precipitation nowcasting using deep generative models of radar,'' \emph{Nature},
-vol.~597, pp.~672--677, 2021.
+\bibitem{imhoff2023}
+R.~O. Imhoff \emph{et~al.}, ``Scale-dependent blending of ensemble rainfall nowcasts and numerical weather prediction
+in the open-source pysteps library,'' \emph{Q. J. R. Meteorol. Soc.}, vol.~149, no.~753, pp.~1335--1364, 2023,
+doi: 10.1002/qj.4461.
 
-\bibitem{leinonen2023}
-J.~Leinonen, U.~Hamann, D.~Nerini, U.~Germann, and G.~Franch, ``Latent diffusion models for generative precipitation
-nowcasting with accurate uncertainty quantification,'' 2023, \emph{arXiv:2304.12891}.
+\bibitem{dai2024}
+K.~Dai, X.~Li, J.~Fang, Y.~Ye, D.~Yu, H.~Su, D.~Xian, D.~Qin, and J.~Wang, ``Four-hour thunderstorm nowcasting
+using a deep diffusion model of satellite data,'' 2024, \emph{arXiv:2404.10512}.
 
-\bibitem{fy4a2024}
-``Four-hour thunderstorm nowcasting using a deep diffusion model of satellite data,'' 2024, \emph{arXiv:2404.10512}.
+\bibitem{gorooh2026}
+V.~Afzali~Gorooh \emph{et~al.}, ``Deterministic nowcasting of geostationary satellite infrared brightness temperature
+using 3D U-Net diffusion model,'' \emph{Sci. Rep.}, vol.~16, Art.~no.~4191, 2026, doi: 10.1038/s41598-025-34207-9.
 
-\bibitem{iodc2025}
-``Deterministic nowcasting of geostationary IR brightness temperature using a 3D U-Net diffusion model,''
-\emph{Sci. Rep.}, 2025.
+\bibitem{chase2025}
+R.~J. Chase, K.~Haynes, L.~Ver~Hoef, and I.~Ebert-Uphoff, ``How to use score-based diffusion in earth system
+science: A satellite nowcasting example,'' 2025, \emph{arXiv:2505.10432}.
 
-\bibitem{goes2025}
-``How to use score-based diffusion in earth system science: A satellite nowcasting example,'' 2025,
-\emph{arXiv:2505.10432}.
-
-\bibitem{insat2026}
-``An LSTM-based model for the prediction of INSAT-3DR satellite images for nowcasting,'' \emph{MAUSAM}, vol.~77,
-no.~3, 2026.
+\bibitem{saxena2026}
+A.~Saxena, P.~Dubey, P.~Kumar, and A.~K. Mitra, ``An LSTM based model for the prediction of INSAT-3DR satellite
+images for nowcasting,'' \emph{MAUSAM}, vol.~77, no.~3, pp.~1035--1046, 2026.
 
 \bibitem{chen2024}
 B.~Chen, D.~Mart\'{\i}~Mons\'{o}, Y.~Du, M.~Simchowitz, R.~Tedrake, and V.~Sitzmann, ``Diffusion forcing: Next-token
 prediction meets full-sequence diffusion,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2024.
 
-\bibitem{schmetz2002}
-J.~Schmetz \emph{et~al.}, ``An introduction to Meteosat Second Generation (MSG),'' \emph{Bull. Amer. Meteorol. Soc.},
-vol.~83, pp.~977--992, 2002.
+\bibitem{gao2022}
+Z.~Gao, X.~Shi, H.~Wang, Y.~Zhu, Y.~Wang, M.~Li, and D.-Y. Yeung, ``Earthformer: Exploring space-time transformers
+for Earth system forecasting,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~35, 2022.
 
-\bibitem{ronneberger2015}
-O.~Ronneberger, P.~Fischer, and T.~Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in
-\emph{Proc. Med. Image Comput. Comput.-Assist. Interv. (MICCAI)}, 2015.
+\bibitem{andrychowicz2023}
+M.~Andrychowicz \emph{et~al.}, ``Deep learning for day forecasts from sparse observations,'' 2023,
+\emph{arXiv:2306.06079}.
 
-\bibitem{perez2018}
-E.~Perez, F.~Strub, H.~de~Vries, V.~Dumoulin, and A.~Courville, ``FiLM: Visual reasoning with a general conditioning
-layer,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, 2018.
+\bibitem{leinonen2023b}
+J.~Leinonen, U.~Hamann, I.~V. Sideris, and U.~Germann, ``Thunderstorm nowcasting with deep learning: A multi-hazard
+data fusion model,'' \emph{Geophys. Res. Lett.}, vol.~50, no.~8, 2023, doi: 10.1029/2022GL101626.
+
+\bibitem{sun2023}
+F.~Sun \emph{et~al.}, ``Toward a deep-learning-network-based convective weather initiation algorithm from the joint
+observations of Fengyun-4A geostationary satellite and radar for 0--1h nowcasting,'' \emph{IEEE J. Sel. Topics Appl.
+Earth Observ. Remote Sens.}, vol.~16, 2023.
+
+\bibitem{zhang2023}
+Y.~Zhang, M.~Long, K.~Chen, L.~Xing, R.~Jin, M.~I. Jordan, and J.~Wang, ``Skilful nowcasting of extreme
+precipitation with NowcastNet,'' \emph{Nature}, vol.~619, no.~7970, pp.~526--532, 2023.
+
+\bibitem{leinonen2023}
+J.~Leinonen, U.~Hamann, D.~Nerini, U.~Germann, and G.~Franch, ``Latent diffusion models for generative precipitation
+nowcasting with accurate uncertainty quantification,'' 2023, \emph{arXiv:2304.12891}.
+
+\bibitem{gao2023}
+Z.~Gao \emph{et~al.}, ``PreDiff: Precipitation nowcasting with latent diffusion models,'' in \emph{Proc. Adv.
+Neural Inf. Process. Syst. (NeurIPS)}, vol.~36, 2023.
+
+\bibitem{yu2024}
+D.~Yu, X.~Li, Y.~Ye, B.~Zhang, C.~Luo, K.~Dai, R.~Wang, and X.~Chen, ``DiffCast: A unified framework via residual
+diffusion for precipitation nowcasting,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2024,
+pp.~27758--27767.
 
 \bibitem{mardani2025}
 M.~Mardani \emph{et~al.}, ``Residual corrective diffusion modeling for km-scale atmospheric downscaling,''
-\emph{Commun. Earth Environ.}, vol.~6, 2025.
+\emph{Commun. Earth Environ.}, vol.~6, 2025, doi: 10.1038/s43247-025-02042-5.
+
+\bibitem{schusterbauer2026}
+J.~Schusterbauer, J.~Wiese, N.~Stracke, T.~Phan, and B.~Ommer, ``Probabilistic precipitation nowcasting with
+rectified flow transformers,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2026.
 
 \bibitem{liu2023}
 X.~Liu, C.~Gong, and Q.~Liu, ``Flow straight and fast: Learning to generate and transfer data with rectified flow,''
@@ -482,29 +535,41 @@ in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2023.
 Y.~Lipman, R.~T.~Q. Chen, H.~Ben-Hamu, M.~Nickel, and M.~Le, ``Flow matching for generative modeling,'' in
 \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2023.
 
-\bibitem{esser2024}
-P.~Esser \emph{et~al.}, ``Scaling rectified flow transformers for high-resolution image synthesis,'' in \emph{Proc.
-Int. Conf. Mach. Learn. (ICML)}, 2024.
+\bibitem{price2025}
+I.~Price \emph{et~al.}, ``Probabilistic weather forecasting with machine learning,'' \emph{Nature}, vol.~637,
+no.~8044, pp.~84--90, 2025.
 
-\bibitem{romano2019}
-Y.~Romano, E.~Patterson, and E.~Cand\`{e}s, ``Conformalized quantile regression,'' in \emph{Proc. Adv. Neural Inf.
-Process. Syst. (NeurIPS)}, 2019.
+\bibitem{lang2024}
+S.~Lang \emph{et~al.}, ``AIFS-CRPS: Ensemble forecasting using a model trained with a loss function based on the
+continuous ranked probability score,'' 2024, \emph{arXiv:2412.15832}.
+
+\bibitem{alet2025}
+F.~Alet \emph{et~al.}, ``Skillful joint probabilistic weather forecasting from marginals,'' 2025,
+\emph{arXiv:2506.10772}.
+
+\bibitem{necker2024}
+T.~Necker \emph{et~al.}, ``The fractions skill score for ensemble forecast verification,'' \emph{Q. J. R. Meteorol.
+Soc.}, vol.~150, no.~764, pp.~4457--4477, 2024, doi: 10.1002/qj.4824.
 
 \bibitem{angelopoulos2023}
 A.~N. Angelopoulos and S.~Bates, ``Conformal prediction: A gentle introduction,'' \emph{Found. Trends Mach. Learn.},
 vol.~16, no.~4, 2023.
 
-\bibitem{roberts2008}
-N.~M. Roberts and H.~W. Lean, ``Scale-selective verification of rainfall accumulations from high-resolution forecasts
-of convective events,'' \emph{Mon. Weather Rev.}, vol.~136, pp.~78--97, 2008.
+\bibitem{gopakumar2024}
+V.~Gopakumar \emph{et~al.}, ``Valid error bars for neural weather models using conformal prediction,'' presented at
+the ICML Workshop Mach. Learn. Earth Syst. Model., 2024, \emph{arXiv:2406.14483}.
 
-\bibitem{ferro2014}
-C.~A.~T. Ferro, ``Fair scores for ensemble forecasts,'' \emph{Q. J. R. Meteorol. Soc.}, vol.~140, pp.~1917--1923,
-2014.
+\bibitem{eumetsat2025}
+EUMETSAT, ``High rate SEVIRI level 1.5 image data -- MSG -- Indian Ocean (EO:EUM:DAT:MSG:HRSEVIRI-IODC),'' EUMETSAT
+Data Store, 2025. [Online]. Available: \url{https://data.eumetsat.int}
 
-\bibitem{fortin2014}
-V.~Fortin, M.~Abaza, F.~Anctil, and R.~Turcotte, ``Why should ensemble spread match the RMSE of the ensemble mean?''
-\emph{J. Hydrometeorol.}, vol.~15, pp.~1708--1713, 2014.
+\bibitem{karras2022}
+T.~Karras, M.~Aittala, T.~Aila, and S.~Laine, ``Elucidating the design space of diffusion-based generative models,''
+in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~35, 2022.
+
+\bibitem{esser2024}
+P.~Esser \emph{et~al.}, ``Scaling rectified flow transformers for high-resolution image synthesis,'' in \emph{Proc.
+Int. Conf. Mach. Learn. (ICML)}, 2024.
 
 \end{thebibliography}
 
