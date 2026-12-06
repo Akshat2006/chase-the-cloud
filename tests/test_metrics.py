@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from ctc.eval import metrics as M
-from ctc.eval.ci_objects import detect_births, match_births
+from ctc.eval.ci_objects import consensus_births, detect_births, match_births, score_consensus
 
 
 # ---------------- categorical
@@ -132,3 +132,18 @@ def test_match_births_radius_and_time():
     pred = np.array([[3, 11, 10], [5, 50, 50], [9, 30, 30]], float)
     assert match_births(pred, obs, radius_px=3, tol_steps=2) == 1
     assert match_births(pred, obs, radius_px=3, tol_steps=4) == 2
+
+
+def test_consensus_merges_members_and_filters_by_agreement():
+    # members 0-2 predict the same storm (within 2 px / 1 step); member 3 invents one far away
+    births = np.array([[0, 2, 10, 10], [1, 2, 11, 10], [2, 3, 10, 12], [3, 5, 50, 50]], float)
+    cons = consensus_births(births, radius_px=3, tol_steps=2)
+    assert len(cons) == 2                                   # one storm counted once, plus the lone one
+    assert sorted(cons[:, 3].tolist()) == [1, 3]
+    obs = np.array([[2, 10, 11]], float)
+    rec = [(obs, cons)]
+    any1 = score_consensus(rec, 1, 3, 2)
+    agree2 = score_consensus(rec, 2, 3, 2)
+    assert (any1["hits"], any1["n_pred"]) == (1, 2) and any1["far"] == 0.5
+    assert (agree2["hits"], agree2["n_pred"]) == (1, 1) and agree2["far"] == 0.0
+    assert len(consensus_births(np.zeros((0, 4)), 3, 2)) == 0

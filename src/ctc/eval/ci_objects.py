@@ -68,6 +68,53 @@ def match_births(pred: np.ndarray, obs: np.ndarray, radius_px: float, tol_steps:
     return matched
 
 
+def _near(a: np.ndarray, b: np.ndarray, radius_px: float, tol_steps: int) -> np.ndarray:
+    """(len(a), len(b)) bool: births within radius_px and tol_steps of each other."""
+    d = np.hypot(a[:, None, 1] - b[None, :, 1], a[:, None, 2] - b[None, :, 2])
+    return (d <= radius_px) & (np.abs(a[:, None, 0] - b[None, :, 0]) <= tol_steps)
+
+
+def consensus_births(births: np.ndarray, radius_px: float, tol_steps: int) -> np.ndarray:
+    """Merge the births of all ensemble members into one list of distinct predicted births.
+
+    births: (N, 4) rows (member, lead_idx, y, x). Each birth's *support* is the number of distinct members
+    with a birth within radius_px and tol_steps of it (itself included). Non-maximum suppression keeps the
+    best-supported birth and drops the births it covers, so one storm predicted by several members counts once.
+    Returns (K, 4) rows (lead_idx, y, x, support); keep those with support >= k for a k-of-M forecast.
+    """
+    if len(births) == 0:
+        return np.zeros((0, 4))
+    pts = births[:, 1:4]
+    near = _near(pts, pts, radius_px, tol_steps)
+    mem = births[:, 0].astype(int)
+    onehot = np.zeros((len(births), mem.max() + 1), bool)
+    onehot[np.arange(len(births)), mem] = True
+    support = (near[:, :, None] & onehot[None, :, :]).any(1).sum(1)
+    order = np.lexsort((pts[:, 0], -support))                  # most support first, then earliest lead
+    alive = np.ones(len(births), bool)
+    out = []
+    for i in order:
+        if alive[i]:
+            out.append((*pts[i], support[i]))
+            alive &= ~near[i]
+    return np.array(out, np.float64).reshape(-1, 4)
+
+
+def score_consensus(records: list[tuple[np.ndarray, np.ndarray]], k: int, radius_px: float,
+                    tol_steps: int) -> dict:
+    """Object scores of the k-of-M consensus forecast. records: per forecast (obs (N,3), consensus (K,4))."""
+    n_obs = n_pred = hits = 0
+    for obs, cons in records:
+        kept = cons[cons[:, 3] >= k, :3]
+        m = match_births(kept, obs, radius_px, tol_steps)
+        n_obs, n_pred, hits = n_obs + len(obs), n_pred + len(kept), hits + m
+    nan = float("nan")
+    return {"k": k, "n_obs": n_obs, "n_pred": n_pred, "hits": hits,
+            "hit_rate": hits / n_obs if n_obs else nan,
+            "far": (n_pred - hits) / n_pred if n_pred else nan,
+            "csi": hits / (n_obs + n_pred - hits) if n_obs + n_pred - hits else nan}
+
+
 class CIScorer:
     def __init__(self, cfg: dict, pixel_km: float, dt_min: float):
         c = cfg["ci"]
@@ -76,6 +123,9 @@ class CIScorer:
         self.tol = int(round(c["time_tol_min"] / dt_min))
         self.n_obs = self.hits = self.n_pred = self.pred_matched = 0
         self.detector_obs = self.detector_matched = 0   # detector sanity vs logged births
+        self.obs_rows: list[tuple] = []                 # (forecast, lead, y, x): for the consensus forecast
+        self.pred_rows: list[tuple] = []                # (forecast, member, lead, y, x)
+        self.n_forecasts = 0
 
     def update(self, ens: np.ndarray, target: np.ndarray, last_ctx: np.ndarray, V: np.ndarray,
                logged: np.ndarray | None) -> None:
@@ -88,6 +138,9 @@ class CIScorer:
             self.detector_matched += match_births(obs_det, logged, self.radius_px, self.tol)
         else:
             obs = obs_det
+        f = self.n_forecasts
+        self.n_forecasts += 1
+        self.obs_rows += [(f, *b) for b in obs]
         for k in range(ens.shape[0]):
             pred = detect_births(ens[k], existing, self.thr, self.min_area, self.dil)
             m = match_births(pred, obs, self.radius_px, self.tol)
@@ -95,6 +148,14 @@ class CIScorer:
             self.hits += m
             self.n_pred += len(pred)
             self.pred_matched += m
+            self.pred_rows += [(f, k, *b) for b in pred]
+
+    def births_arrays(self) -> dict:
+        """Every observed and predicted birth, for scripts/ci_consensus.py (saved as ci_births.npz)."""
+        return {"obs": np.array(self.obs_rows, np.float32).reshape(-1, 4),
+                "pred": np.array(self.pred_rows, np.float32).reshape(-1, 5),
+                "n_forecasts": np.int64(self.n_forecasts), "radius_px": np.float64(self.radius_px),
+                "tol_steps": np.int64(self.tol)}
 
     def finalize(self) -> dict:
         nan = float("nan")

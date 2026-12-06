@@ -112,6 +112,8 @@ def evaluate(model_names, data, split, n=None, eval_cfg_path=REPO_ROOT / "config
             np.savez_compressed(run / "per_window.npz", sums=np.stack(accs[name].per_sample),
                                 cols=np.array(MetricAccumulator.SAMPLE_COLS),
                                 sample_id=np.array([s.sample_id for s in samples]))
+            np.savez_compressed(run / "ci_births.npz", sample_id=np.array([s.sample_id for s in samples]),
+                                n_members=np.int64(accs[name].m), **cis[name].births_arrays())
             print(f"[{name}] wrote {run.relative_to(REPO_ROOT)}")
     if conformal_out:
         fitted = {m: c.fit() for m, c in confs.items()}
