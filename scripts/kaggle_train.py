@@ -106,10 +106,27 @@ def job_list(job: dict, config: str | None) -> list[dict]:
     return job["jobs"] if "jobs" in job else [{"config": job["config"], "extra_args": job.get("extra_args", [])}]
 
 
+def ensure_pysteps1() -> None:
+    """The notebook installs the newest pysteps; 2.0 changed the motion API (optical flow fails). Pin the
+    version used locally before anything imports it (training and eval run as subprocesses)."""
+    import importlib.metadata as md
+    try:
+        major = int(md.version("pysteps").split(".")[0])
+    except md.PackageNotFoundError:
+        major = 99
+    if major >= 2:
+        print("pysteps >= 2 found: installing pysteps==1.21.5", flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pysteps==1.21.5"], check=True)
+        print("pysteps now", subprocess.run([sys.executable, "-c", "import importlib.metadata as m; "
+                                             "print(m.version('pysteps'))"], capture_output=True,
+                                            text=True).stdout.strip(), flush=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=None)
     args = ap.parse_args()
+    ensure_pysteps1()
     t_start = time.time()
     job = load_yaml(REPO / "configs/train/kaggle_job.yaml")
     session_h = float(job.get("session_hours", 11.0))       # Kaggle kills a session at 12 h

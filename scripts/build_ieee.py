@@ -58,6 +58,12 @@ def md_rows(md: str) -> list[list[str]]:
     return [[c for c in ln.strip().strip("|").split(" | ")] for ln in lines[2:]]
 
 
+def bp_header(md: str) -> list[str]:
+    """Header cells of a markdown table."""
+    first = next(ln for ln in md.strip().splitlines() if ln.startswith("|"))
+    return first.strip().strip("|").split(" | ")
+
+
 def tabular(md: str, cols: str, header: str) -> str:
     body = "\n".join(" & ".join(tex_cell(c) for c in r) + r" \\" for r in md_rows(md))
     return "\n".join([rf"\begin{{tabular}}{{{cols}}}", r"\toprule", header.strip(), r"\midrule", body,
@@ -77,7 +83,7 @@ Model & 60 / 180 min & raw & conformal & 15--180 min & 60 min (K) & raw / calibr
  & \multicolumn{2}{c}{MAE (K)} & \multicolumn{2}{c}{CRPS (K)} & \multicolumn{2}{c}{CSI$_{235}$} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
 Model & Val & Test & Val & Test & Val & Test \\"""),
-    "TABLE_CIOBJ": ("lccc", r"Model & Hit rate & FAR & Predicted objects \\"),
+    "TABLE_CIOBJ": ("llcccc", r"Model & Scoring & Hit rate & FAR & CSI & Predicted / observed \\"),
     "TABLE_COST": ("lccc", r"Model & Parameters (trainable) & Members & s / forecast \\"),
     "TABLE_DATA": ("llrr", r"Split & Period & 15-min slots & Valid scans \\"),
     "TABLE_CASES": ("lccccc", r"""
@@ -151,7 +157,10 @@ def main():
         for f in (OUT / sub).glob("*"):
             f.unlink()
     subs["TABLE_CASES"] = cases_md_split(subs["TABLE_CASES"])
-    for key, (cols, head) in HEADERS.items():
+    headers = dict(HEADERS)
+    if len(bp_header(subs["TABLE_CIOBJ"])) == 4:     # no docs/reports/ci_consensus.json: harness scores only
+        headers["TABLE_CIOBJ"] = ("lccc", r"Model & Hit rate & FAR & Predicted objects \\")
+    for key, (cols, head) in headers.items():
         (OUT / "tables" / f"{key.lower().removeprefix('table_')}.tex").write_text(
             tabular(subs[key], cols, head), encoding="utf-8")
     (OUT / "tables/diffs.tex").write_text(table_diffs(ci), encoding="utf-8")

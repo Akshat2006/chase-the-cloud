@@ -136,7 +136,25 @@ def table_val(val: dict, test: dict) -> str:
     return md_table(hdr, rows)
 
 
-def table_ci_objects(test: dict) -> str:
+def table_ci_objects(test: dict, cons: dict | None = None) -> str:
+    """With docs/reports/ci_consensus.json (scripts/ci_consensus.py): member-by-member scores and the k-of-M
+    consensus with day-block CIs. Without it: the harness's member-by-member scores only."""
+    if cons:
+        def c(s: dict, ci: dict, key: str) -> str:
+            return f"{s[key]:.3f}<br><span class='ci'>[{ci[key][0]:.3f}, {ci[key][1]:.3f}]</span>"
+        hdr = ["Model", "Scoring", "Hit rate", "False-alarm ratio", "CSI", "Predicted / observed"]
+        rows = []
+        for m in ORDER:
+            r = cons["models"].get(m)
+            if r is None:
+                continue
+            entries = [("single forecast", "test_consensus")] if r["n_members"] == 1 else \
+                [("each member", "test_pooled"), (f"≥ {r['k']} of {r['n_members']} agree", "test_consensus")]
+            for label, key in entries:
+                s, ci = r[key], r[key + "_ci"]
+                rows.append([LABEL[m], label, c(s, ci, "hit_rate"), c(s, ci, "far"), c(s, ci, "csi"),
+                             f"{s['n_pred']} / {s['n_obs']}"])
+        return md_table(hdr, rows)
     hdr = ["Model", "CI hit rate", "CI false-alarm ratio", "Predicted CI objects (pooled over members)"]
     rows = []
     for m, p in test.items():
@@ -457,6 +475,7 @@ def arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--train-runs", default=str(REPO / "kaggle_runs"))
     ap.add_argument("--cases", default=str(REPO / "kaggle_runs/final_run2/case_studies.npz"))
     ap.add_argument("--ci", default=str(REPO / "docs/reports/ci_test.json"))
+    ap.add_argument("--ci-consensus", default=str(REPO / "docs/reports/ci_consensus.json"))
     ap.add_argument("--zarr-dir", default=str(REPO / "data/zarr/meteosat_iodc"))
     ap.add_argument("--paper", default=str(REPO / "docs/reports/paper.md"))
     return ap
@@ -468,6 +487,8 @@ def build_inputs(a) -> tuple[dict, dict, dict | None]:
     (OUT / "figs").mkdir(parents=True, exist_ok=True)
     test, val = harness_runs(Path(a.runs), "test"), harness_runs(Path(a.runs), "val")
     ci = json.loads(Path(a.ci).read_text(encoding="utf-8")) if Path(a.ci).exists() else None
+    cons_p = Path(a.ci_consensus)
+    cons = json.loads(cons_p.read_text(encoding="utf-8")) if cons_p.exists() else None
     train = {}
     found = glob.glob(str(Path(a.train_runs) / "**/results/*_train_*/metrics.json"), recursive=True)
     for p in sorted(found, key=lambda q: Path(q).parent.name):          # timestamp prefix: newest run wins
@@ -481,7 +502,7 @@ def build_inputs(a) -> tuple[dict, dict, dict | None]:
     fig_case(Path(a.cases), "wayanad_2024-07-29T1800", OUT / "figs/fig_case_wayanad.png")
     fig_case(Path(a.cases), "test_2025-08-17T1000", OUT / "figs/fig_case_test.png")
     subs = {"TABLE_MAIN": table_main(test, ci), "TABLE_PROB": table_prob(test), "TABLE_VAL": table_val(val, test),
-            "TABLE_CIOBJ": table_ci_objects(test), "TABLE_COST": table_cost(test), "TABLE_DIFFS": table_diffs(ci),
+            "TABLE_CIOBJ": table_ci_objects(test, cons), "TABLE_COST": table_cost(test), "TABLE_DIFFS": table_diffs(ci),
             "TABLE_CASES": table_cases(Path(a.cases)), "TABLE_DATA": table_data(Path(a.zarr_dir)),
             "N_DAYS": str(ci["n_days"]) if ci else "17", "N_TEST": str(metrics(next(iter(test.values())))["info"]["n_samples"])}
     return subs, test, ci
