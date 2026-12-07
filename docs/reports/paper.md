@@ -190,14 +190,21 @@ observed high-wavenumber power kept, by lead time. (c) Spread–skill ratio of t
 
 ### 5.3 Convective initiation
 
-New storms remain the hardest target (Table 5). Optical flow cannot create objects and the UNet rarely does; the
-generators predict new cold objects and match 8–9 % of the observed new objects, two to three times the UNet's rate,
-but most of their predicted objects are false alarms (FAR 0.88–0.90). The generators thus express that new storms
-are possible somewhere, but not yet where; this is consistent with their probability maps, which are reliable
-in aggregate but diffuse for new cells.
+New storms remain the hardest target (Table 5). Optical flow cannot create objects and the UNet rarely does.
+Scored member by member, as the harness does, the generators match 8–9 % of the observed new objects, two to three
+times the UNet's rate, but most of their predicted objects are false alarms (FAR 0.89–0.90): each member invents its
+own new cells. We therefore also score a **consensus forecast**: the members' predicted births are merged (one
+object per storm) and a new storm is forecast only where at least *k* of the 8 members predict one within 30 km and
+±30 min. *k* is chosen on Val by the highest object CSI (*k* = 2 for both generators) and applied once to Test. The
+consensus raises the hit rate to 14–15 % and the object CSI by about 60 % (B3: 0.052 → 0.083), while the FAR falls
+only slightly (0.84–0.86). Larger *k* trades hits for fewer false alarms (B3 on Test: FAR 0.63 at *k* = 4, 0.49 at
+*k* = 5); at *k* = 5, B3 catches more new storms than the UNet (4.1 % vs 3.2 %) with fewer false alarms (0.49 vs
+0.60; point estimates). The share of agreeing members thus acts as a usable probability of a new storm, although
+new-storm skill stays low in absolute terms.
 
 <p class="tcap"><b>Table 5.</b> Convective-initiation objects on Test (Tb < 235 K, ≥ 4 px, matched within 30 km and
-±30 min; counts pooled over members).</p>
+±30 min), re-scored in a separate run. "Each member": counts pooled over the 8 members; "≥ k of 8 agree": consensus
+forecast, k chosen on Val. 95 % CIs by day-block bootstrap.</p>
 
 {{TABLE_CIOBJ}}
 
@@ -264,7 +271,7 @@ share of observed storm pixels to which M1 gave P(Tb < 235 K) ≥ 0.5.</p>
 - **Scope not completed.** The one-step CRPS generator (M2), quantitative gap-filling and 30→15-min temporal
   super-resolution scores, and rainfall verification against GPM IMERG were planned but not finished; we make no
   claims about them.
-- **Convective initiation** scores are low for all methods and the generators' CI false-alarm ratio is high.
+- **Convective initiation** scores are low for all methods; the member consensus improves CSI by about 60 %, but its false-alarm ratio stays high unless most members must agree, which costs hits.
 - **Calibration** is marginal over pixels and forecasts; neighbouring pixels are correlated, and coverage on other
   seasons or regions is not guaranteed. Raw ensembles are under-dispersed, so the conformal step is required.
 - **Brightness temperature, not rain.** Cold cloud tops are a proxy for convection; Tb < 235 K also flags thick

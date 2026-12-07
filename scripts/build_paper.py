@@ -141,6 +141,8 @@ def table_ci_objects(test: dict, cons: dict | None = None) -> str:
     consensus with day-block CIs. Without it: the harness's member-by-member scores only."""
     if cons:
         def c(s: dict, ci: dict, key: str) -> str:
+            if not np.isfinite(s[key]):
+                return "–"                         # e.g. FAR of a model that predicts no new storms
             return f"{s[key]:.3f}<br><span class='ci'>[{ci[key][0]:.3f}, {ci[key][1]:.3f}]</span>"
         hdr = ["Model", "Scoring", "Hit rate", "False-alarm ratio", "CSI", "Predicted / observed"]
         rows = []
