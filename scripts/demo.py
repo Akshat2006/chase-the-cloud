@@ -588,8 +588,9 @@ def method_html() -> str:
 <div class="ctc-split">
   <h3>Limits</h3>
   <dl class="ctc-list"><div class="ctc-row ctc-row--single"><dd>A research prototype, not an operational service.
-  It forecasts cloud-top temperature, not rainfall, and newly forming storms remain hard: most predicted new cells
-  are false alarms. Tested on one monsoon month (August 2025).</dd></div></dl>
+  It forecasts cloud-top temperature, not rainfall, and newly forming storms remain hard. Counting a new storm only when at
+  least two of the eight futures agree catches 15 % of them instead of 9 %, but most predicted new cells are still
+  false alarms. Tested on one monsoon month (August 2025).</dd></div></dl>
 </div>"""
 
 

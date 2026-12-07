@@ -46,7 +46,8 @@ ensembles retain 55--66\,\% and reduce the fair continuous ranked probability sc
 are under-dispersed, but split-conformal calibration fitted on a separate validation week yields 90\,\% prediction
 intervals whose test coverage lies within 88.4--91.6\,\% at every lead time. Day-block bootstrap confidence intervals
 confirm all main differences. A case study of the 2024 Wayanad landslide night, withheld from training, illustrates
-the forecasts. Convective initiation remains the main weakness.
+the forecasts. Convective initiation remains the main weakness; requiring member agreement raises
+the share of new storms detected from 9\,\% to 15\,\% and the object critical success index by about 60\,\%.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -446,7 +447,8 @@ forecasts that look like real cloud fields and quantify their uncertainty. Resid
 the UNet reduce the probabilistic error by about 28\,\%, retain most of the observed fine-scale structure and, after
 split-conformal calibration on a separate week, give 90\,\% intervals whose coverage stays within $\pm3$\,\% at every
 lead time up to 3~h. Per-frame noise (diffusion forcing) produced sharper fields than shared noise at a small but
-statistically clear cost in accuracy. The clearest gap is convective initiation; environmental conditioning (water
+statistically clear cost in accuracy. The clearest gap is convective initiation: member agreement improves new-storm skill by about 60\,\%, but
+most predicted new storms are still false alarms; environmental conditioning (water
 vapour, instability, winds), more seasons and rainfall verification are the next steps.
 
 \section*{Data and Code Availability}

@@ -18,7 +18,9 @@ Their raw ensembles are under-dispersed (spread–skill 0.7–0.8), but split-co
 validation week gives 90 % prediction intervals whose test coverage stays within 88.4–91.6 % at every lead time,
 meeting a ±3 % target. Per-frame noise (M1) and shared noise (B3) perform within 2 % of each other on CRPS; M1
 produces sharper fields. A Wayanad landslide-night case study (29–30 July 2024), unseen in training, illustrates the
-forecasts. Code, configurations and an interactive demo are released; satellite data are not redistributed.
+forecasts. New storms remain the main weakness; requiring at least two of the eight members to agree raises the
+share of new storms detected from 9 % to 15 % and the object CSI by about 60 %. Code, configurations and an
+interactive demo are released; satellite data are not redistributed.
 </div>
 
 ## 1. Introduction
@@ -284,7 +286,8 @@ forecasts that look like real cloud fields and quantify their uncertainty. Resid
 of the UNet cut the probabilistic error by about 28 %, keep most of the observed fine-scale structure, and, after
 split-conformal calibration on a separate week, give 90 % intervals whose coverage stays within ±3 % at every lead
 time to 3 h. Per-frame noise (Diffusion Forcing) matched shared noise in accuracy while producing sharper fields.
-The clearest gap is convective initiation; environmental conditioning (water vapour, CAPE, winds), more seasons, and
+The clearest gap is convective initiation: member agreement improves new-storm skill by about 60 %, but most
+predicted new storms are still false alarms; environmental conditioning (water vapour, CAPE, winds), more seasons, and
 rainfall verification are the next steps.
 
 **Code and data availability.** Code, configurations, tests and the demo are in the project repository. Meteosat-9
