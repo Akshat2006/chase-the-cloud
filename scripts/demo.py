@@ -66,7 +66,8 @@ BLURB = {
 }
 
 # ------------------------------------------------------------------ design tokens (shared by the page and the plots)
-INK, MUTED, LINE, PAPER, ACCENT = "#16181D", "#5F646C", "#E6E3DE", "#FAF9F7", "#C2410C"
+INK, MUTED, LINE, PAPER, ACCENT = "#16181D", "#5F646C", "#E6E1D8", "#FAF8F4", "#B4471F"
+CREAM = "#F3EBDD"                # warm band behind the stats, the method section and the footer
 PALETTE = {"persistence": "#B9B6B0", "optflow": "#8B9099", "unet_b2": "#3C434F", "flow_m1_res": ACCENT,
            "flow_b3_res": "#E0915F"}
 OBS_LINE = "#1D3FA8"             # outline of the observed storms on probability maps
@@ -466,6 +467,7 @@ def nav_html() -> str:
     <a class="ctc-brand" href="#top">{icon("mark", 20, "ctc-brand__mark")}<span>Chase the Cloud</span></a>
     <input type="checkbox" id="ctc-menu" class="ctc-menu-toggle" aria-label="Open menu">
     <label for="ctc-menu" class="ctc-burger" aria-hidden="true"><span></span><span></span></label>
+    <span class="ctc-progress" aria-hidden="true"></span>
     <nav class="ctc-links" aria-label="Sections">
       {links}
       <a class="ctc-btn ctc-btn--primary ctc-btn--sm" href="#live">Run a forecast</a>
@@ -474,11 +476,17 @@ def nav_html() -> str:
 </header>"""
 
 
+def words(text: str, start: int = 0) -> str:
+    """Wrap each word for the line-by-line heading reveal; --w is the word's place in the stagger."""
+    return " ".join(f'<span class="ctc-word"><span style="--w:{start + i}">{w}</span></span>'
+                    for i, w in enumerate(text.split()))
+
+
 def hero_html() -> str:
     return f"""
 <div class="ctc-hero ctc-stagger" id="top">
   <p class="ctc-eyebrow"><span class="ctc-dot"></span>Short-range storm forecasting · South India</p>
-  <h1>Monsoon storms, three&nbsp;hours ahead.</h1>
+  <h1>{words("Monsoon storms,")} <span class="ctc-mark">{words("three hours ahead.", 2)}</span></h1>
   <p class="ctc-lede">Chase the Cloud reads Meteosat-9 infrared images of South India every 15 minutes, draws eight
   possible futures for the next three hours, and turns them into a calibrated chance of a storm at every place.</p>
   <div class="ctc-actions">
@@ -514,7 +522,7 @@ def section_head(index: str, label: str, title: str, text: str) -> str:
     return f"""
 <div class="ctc-head">
   <div class="ctc-index">{index}<span>{label}</span></div>
-  <div><h2>{title}</h2><p>{text}</p></div>
+  <div><h2>{words(title)}</h2><p>{text}</p></div>
 </div>"""
 
 
@@ -600,7 +608,7 @@ def footer_html() -> str:
 # ------------------------------------------------------------------ page: style and behaviour
 CSS = """
 :root{--ink:%(ink)s;--muted:%(muted)s;--line:%(line)s;--paper:%(paper)s;--accent:%(accent)s;
---accent-soft:#F6E8DF;--maxw:1120px;--pad:32px;--ease:cubic-bezier(.2,.7,.2,1);
+--accent-soft:#F1E1D2;--cream:%(cream)s;--maxw:1120px;--pad:32px;--ease:cubic-bezier(.16,1,.3,1);
 --sans:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
 --mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace}
 html{scroll-behavior:smooth;background:var(--paper)}
@@ -609,10 +617,11 @@ body{background:var(--paper)!important;-webkit-font-smoothing:antialiased;text-r
   background:var(--paper)!important;font-family:var(--sans)!important;color:var(--ink)}
 .gradio-container .main,.gradio-container .contain{max-width:none!important;padding:0!important}
 .gradio-container .html-container{padding:0!important}
-.gradio-container main.app{padding-left:0!important;padding-right:0!important}
+.gradio-container main.app{padding-left:0!important;padding-right:0!important;padding-bottom:0!important}
+.gradio-container .wrap:has(>.ctc-footer),.gradio-container>.main>.wrap{padding-bottom:0!important}
 .ctc-section .secondary-wrap input{text-overflow:ellipsis;padding-right:28px!important}
 footer:not(.ctc-footer){display:none!important}
-::selection{background:var(--accent-soft)}
+::selection{background:var(--cream);color:var(--ink)}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 
@@ -621,7 +630,7 @@ a{color:inherit}
   -webkit-backdrop-filter:saturate(1.3) blur(10px);backdrop-filter:saturate(1.3) blur(10px);
   border-bottom:1px solid transparent;transition:border-color .25s var(--ease)}
 .ctc-nav.is-scrolled{border-bottom-color:var(--line)}
-.ctc-nav__inner{max-width:var(--maxw);margin:0 auto;height:60px;padding:0 var(--pad);display:flex;
+.ctc-nav__inner{position:static;max-width:var(--maxw);margin:0 auto;height:60px;padding:0 var(--pad);display:flex;
   align-items:center;justify-content:space-between;box-sizing:border-box}
 .ctc-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;letter-spacing:-.01em;
   text-decoration:none;color:var(--ink)}
@@ -631,7 +640,8 @@ a{color:inherit}
 .ctc-links a:not(.ctc-btn){font-size:14px;color:var(--muted);text-decoration:none;transition:color .15s ease;
   position:relative}
 .ctc-links a:not(.ctc-btn):hover,.ctc-links a.is-active{color:var(--ink)}
-.ctc-links a.is-active::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:1px;background:var(--ink)}
+.ctc-links a:not(.ctc-btn)::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:1px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .5s var(--ease)}
+.ctc-links a.is-active::after{transform:scaleX(1)}
 .ctc-menu-toggle{position:absolute;opacity:0;pointer-events:none}
 .ctc-burger{display:none;width:36px;height:36px;align-items:center;justify-content:center;flex-direction:column;
   gap:6px;cursor:pointer;border-radius:6px;transition:background .15s ease}
@@ -646,14 +656,14 @@ a{color:inherit}
   transition:background .15s ease,border-color .15s ease,transform .1s ease;white-space:nowrap}
 .ctc-btn--sm{height:34px;padding:0 14px;font-size:14px}
 .ctc-btn--primary{background:var(--ink);color:#fff!important}
-.ctc-btn--primary:hover{background:#2B2F37}
+.ctc-btn--primary:hover{background:var(--accent)}
 .ctc-btn--primary .ctc-icon{stroke:#fff}
 .ctc-btn:active{transform:translateY(1px)}
 .ctc-btn__icon{transition:transform .2s var(--ease)}
 .ctc-btn:hover .ctc-btn__icon,.ctc-textlink:hover .ctc-btn__icon{transform:translateX(3px)}
 .ctc-textlink{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:500;color:var(--ink);
   text-decoration:none;border-bottom:1px solid var(--line);padding:4px 0;transition:border-color .15s ease}
-.ctc-textlink:hover{border-bottom-color:var(--ink)}
+.ctc-textlink:hover{border-bottom-color:var(--accent);color:var(--accent)}
 
 /* hero */
 .ctc-hero{max-width:var(--maxw);margin:0 auto;padding:132px var(--pad) 40px;box-sizing:border-box}
@@ -662,6 +672,9 @@ a{color:inherit}
 .ctc-dot{width:6px;height:6px;border-radius:50%%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .ctc-hero h1{margin:0;max-width:14ch;font-size:clamp(38px,5.4vw,60px);line-height:1.03;font-weight:600;
   letter-spacing:-.035em;color:var(--ink)}
+.ctc-mark{background:linear-gradient(var(--cream),var(--cream)) no-repeat 0 88%%/100%% .34em;
+  padding:0 .06em;margin:0 -.06em;transition:background-size 1.2s var(--ease) .75s}
+.ctc-js .ctc-hero:not(.is-in) .ctc-mark{background-size:0%% .34em}
 .ctc-lede{margin:22px 0 30px;max-width:56ch;font-size:18px;line-height:1.6;color:var(--muted)}
 .ctc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:24px}
 
@@ -669,10 +682,14 @@ a{color:inherit}
 .ctc-section{max-width:var(--maxw)!important;width:100%%!important;margin:0 auto!important;
   padding:96px var(--pad) 0!important;box-sizing:border-box;scroll-margin-top:40px;gap:20px!important}
 .ctc-section--tight{padding-top:8px!important}
+.ctc-section--cream{padding-bottom:96px!important;margin-top:96px!important;position:relative;isolation:isolate}
+.ctc-section--cream::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%%;width:100vw;transform:translateX(-50%%);background:var(--cream)}
+.ctc-section--cream .ctc-head{border-top-color:transparent}
 .ctc-head{display:grid;grid-template-columns:200px 1fr;gap:24px;padding-top:22px;border-top:1px solid var(--line);
   margin-bottom:12px}
 .ctc-index{display:flex;flex-direction:column;gap:6px;font:500 12px/1.4 var(--mono);color:var(--muted);
   letter-spacing:.04em}
+.ctc-index{color:var(--accent)!important}
 .ctc-index span{text-transform:uppercase;color:var(--ink)}
 .ctc-head h2{margin:0 0 10px;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
 .ctc-head p{margin:0;max-width:62ch;font-size:16px;line-height:1.6;color:var(--muted)}
@@ -685,10 +702,15 @@ a{color:inherit}
 .ctc-preview{border:1px solid var(--line)!important;border-radius:8px!important;overflow:hidden;background:#fff!important;
   box-shadow:0 1px 2px rgba(22,24,29,.04),0 12px 32px -16px rgba(22,24,29,.18)}
 .ctc-preview img{display:block;width:100%%;height:auto}
+@media (min-width:721px){.ctc-preview{aspect-ratio:1430/649}}   /* GIF size: no jump while it loads */
 
 /* stats */
-.ctc-stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:28px;border-top:1px solid var(--line)}
-.ctc-stat{display:flex;flex-direction:column;gap:6px;padding:20px 24px 0 24px;border-left:1px solid var(--line)}
+.ctc-stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:28px;border-top:1px solid var(--line);position:relative}
+.ctc-stat{position:relative;display:flex;flex-direction:column;gap:6px;padding:22px 24px 4px 24px;border-left:1px solid var(--line)}
+.ctc-stat::before{content:"";position:absolute;top:-1px;left:24px;width:28px;height:2px;background:var(--accent);transform-origin:left;transition:transform 1s var(--ease);transition-delay:calc(var(--i,0)*90ms + 300ms)}
+.ctc-js .ctc-stat::before{transform:scaleX(0)}
+.ctc-stat:first-child::before{left:0}
+.ctc-js .is-in .ctc-stat::before{transform:scaleX(1)}
 .ctc-stat:first-child{padding-left:0;border-left:0}
 .ctc-stat__v{font-size:30px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
 .ctc-stat__l{font-size:14px;line-height:1.45;color:var(--muted)}
@@ -730,9 +752,11 @@ a{color:inherit}
 .ctc-accordion code{font-size:11px}
 
 /* footer */
-.ctc-footer{margin-top:120px}
+.ctc-footer{position:relative;isolation:isolate;margin-top:0}
+.ctc-footer::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%%;width:100vw;transform:translateX(-50%%);background:var(--cream)}
+.gradio-container .block:has(.ctc-footer),.gradio-container .html-container:has(.ctc-footer){overflow:visible!important;background:transparent!important;border-radius:0!important}
 .ctc-footer__inner{max-width:var(--maxw);margin:0 auto;padding:32px var(--pad) 48px;display:flex;
-  justify-content:space-between;gap:32px;box-sizing:border-box;border-top:1px solid var(--line);
+  justify-content:space-between;gap:32px;box-sizing:border-box;
   max-width:calc(var(--maxw) - 2 * var(--pad))}
 .ctc-footer__inner{padding-left:0;padding-right:0}
 .ctc-footer__inner>div{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5;color:var(--muted)}
@@ -740,18 +764,41 @@ a{color:inherit}
 .ctc-footer strong{font-weight:600;color:var(--ink)}
 
 /* motion: only when JS is on, never for reduced motion */
-.ctc-js .ctc-reveal{opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
-.ctc-js .ctc-reveal.is-in{opacity:1;transform:none}
-.ctc-js .ctc-stagger>*{opacity:0;transform:translateY(10px);
-  transition:opacity .6s var(--ease),transform .6s var(--ease);transition-delay:calc(var(--i,0)*70ms)}
-.ctc-js .ctc-stagger.is-in>*{opacity:1;transform:none}
+.ctc-js .ctc-reveal>*,.ctc-js .ctc-stagger>*{opacity:0;transform:translate3d(0,18px,0);
+  transition:opacity 1.1s var(--ease),transform 1.1s var(--ease),filter 1.1s var(--ease);
+  transition-delay:calc(var(--i,0)*90ms)}
+.ctc-js .ctc-reveal.is-in>*,.ctc-js .ctc-stagger.is-in>*{opacity:1;transform:none}
+.ctc-word{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.1em;margin-bottom:-.1em}
+.ctc-word>span{display:inline-block;will-change:transform}
+.ctc-js .ctc-word>span{transform:translate3d(0,105%%,0);transition:transform 1.15s var(--ease);
+  transition-delay:calc(var(--w,0)*55ms + 120ms)}
+.ctc-js .is-in .ctc-word>span{transform:none}
+.ctc-js .ctc-lede,.ctc-js .ctc-head p{filter:blur(6px)}
+.ctc-js .is-in .ctc-lede,.ctc-js .is-in .ctc-head p{filter:none}
+.ctc-head{position:relative;border-top-color:transparent!important}
+.ctc-head::before{content:"";position:absolute;top:-1px;left:0;right:0;height:1px;background:var(--line);
+  transform-origin:left;transition:transform 1.4s var(--ease)}
+.ctc-head::after{content:"";position:absolute;top:-1px;left:0;width:48px;height:2px;background:var(--accent);
+  transform-origin:left;transition:transform 1s var(--ease) .5s}
+.ctc-js .ctc-head::before,.ctc-js .ctc-head::after{transform:scaleX(0)}
+/* hidden states live only in .ctc-js rules: Gradio also injects every rule with a higher-specificity
+   ".gradio-container .contain" prefix, which would override the reveal if the base rule hid anything */
+.ctc-js .is-in .ctc-head::before,.ctc-js .is-in .ctc-head::after{transform:none}
+.ctc-progress{position:absolute;left:0;bottom:-1px;height:2px;width:100%%;background:var(--accent);
+  transform:scaleX(var(--p,0));transform-origin:left;will-change:transform}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}
-  .ctc-js .ctc-reveal,.ctc-js .ctc-stagger>*{opacity:1!important;transform:none!important;transition:none!important}}
+  .ctc-js .ctc-reveal>*,.ctc-js .ctc-stagger>*,.ctc-js .ctc-word>span{opacity:1!important;transform:none!important;
+    transition:none!important;filter:none!important}
+  .ctc-js .ctc-lede,.ctc-js .ctc-head p{filter:none!important}
+  .ctc-head::before,.ctc-head::after,.ctc-stat::before{transform:none!important;transition:none!important}
+  .ctc-mark{transition:none!important;background-size:100%% .34em!important}
+  .ctc-progress{display:none}}
 
 /* tablet */
 @media (max-width:960px){:root,.gradio-container,.ctc-nav,.ctc-hero,.ctc-section,.ctc-footer{--pad:24px}
   .ctc-stats{grid-template-columns:repeat(2,1fr)}
   .ctc-stat:nth-child(3){padding-left:0;border-left:0}
+  .ctc-stat:nth-child(3)::before{left:0}
   .ctc-stat:nth-child(n+3){padding-top:20px}
   .ctc-head,.ctc-split{grid-template-columns:1fr;gap:12px}
   .ctc-steps li{grid-template-columns:48px 160px 1fr}}
@@ -778,12 +825,11 @@ a{color:inherit}
   .ctc-split h3{padding-top:0}
   .ctc-plot--wide .matplotlib{overflow-x:auto!important;justify-content:flex-start!important;-webkit-overflow-scrolling:touch}
   .ctc-plot--wide img{width:760px!important;min-width:760px;max-width:none!important}
-  .ctc-preview{overflow-x:auto!important}
-  .ctc-preview img{width:720px!important;max-width:none!important}
   .ctc-footer__inner>div:last-child{text-align:left}}
 @media (max-width:480px){.ctc-stats{grid-template-columns:1fr}
-  .ctc-stat{padding:16px 0 0!important;border-left:0!important}}
-""" % {"ink": INK, "muted": MUTED, "line": LINE, "paper": PAPER, "accent": ACCENT}
+  .ctc-stat{padding:16px 0 0!important;border-left:0!important}
+  .ctc-stat::before{left:0!important}}
+""" % {"ink": INK, "muted": MUTED, "line": LINE, "paper": PAPER, "accent": ACCENT, "cream": CREAM}
 
 JS = """
 () => {
@@ -795,21 +841,40 @@ JS = """
   }
   document.documentElement.classList.add('ctc-js');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pending = new Set();
+  const show = (el) => { el.classList.add('is-in'); pending.delete(el); io.unobserve(el); };
   const io = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-  }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+    for (const e of entries) if (e.isIntersecting) show(e.target);
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.04 });
+  const sweep = () => {           // fast jumps (End key, anchors) can skip the observer: reveal what is passed
+    const line = window.innerHeight * 0.92;
+    for (const el of [...pending]) if (el.getBoundingClientRect().top < line) show(el);
+  };
   const seen = new WeakSet();
   const scan = () => document.querySelectorAll('.ctc-reveal, .ctc-stagger').forEach((el) => {
     if (seen.has(el)) return;
     seen.add(el);
-    if (el.classList.contains('ctc-stagger')) [...el.children].forEach((c, i) => c.style.setProperty('--i', i));
-    if (reduce) el.classList.add('is-in'); else io.observe(el);
+    [...el.children].forEach((c, i) => c.style.setProperty('--i', i));
+    if (reduce) el.classList.add('is-in'); else { pending.add(el); io.observe(el); }
   });
   scan();
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
   const nav = document.querySelector('.ctc-nav');
-  const onScroll = () => nav && nav.classList.toggle('is-scrolled', window.scrollY > 8);
+  const bar = document.querySelector('.ctc-progress');
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      if (nav) nav.classList.toggle('is-scrolled', window.scrollY > 8);
+      sweep();
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (bar) bar.style.setProperty('--p', max > 0 ? Math.min(1, window.scrollY / max).toFixed(4) : 0);
+    });
+  };
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
   onScroll();
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[href^="#"]');
@@ -848,14 +913,14 @@ def make_theme():
         block_label_background_fill="transparent", block_label_text_color=MUTED, block_title_text_color=MUTED,
         block_title_text_weight="500", block_label_border_width="0px", block_radius="6px",
         panel_background_fill="transparent", panel_border_width="0px", border_color_primary=LINE,
-        layout_gap="16px", color_accent=ACCENT, color_accent_soft="#F6E8DF", slider_color=ACCENT,
+        layout_gap="16px", color_accent=ACCENT, color_accent_soft=CREAM, slider_color=ACCENT,
         input_background_fill="#FFFFFF", input_background_fill_focus="#FFFFFF", input_border_color=LINE,
         input_border_color_hover="#CFCBC4", input_border_color_focus=INK, input_shadow="none",
-        input_shadow_focus="0 0 0 3px rgba(194,65,12,.14)", input_radius="6px",
-        button_primary_background_fill=INK, button_primary_background_fill_hover="#2B2F37",
+        input_shadow_focus="0 0 0 3px rgba(180,71,31,.14)", input_radius="6px",
+        button_primary_background_fill=INK, button_primary_background_fill_hover=ACCENT,
         button_primary_text_color="#FFFFFF", button_primary_border_color=INK,
-        button_primary_border_color_hover="#2B2F37", button_primary_shadow="none", button_primary_shadow_hover="none",
-        button_secondary_background_fill="#FFFFFF", button_secondary_background_fill_hover="#F3F1EE",
+        button_primary_border_color_hover=ACCENT, button_primary_shadow="none", button_primary_shadow_hover="none",
+        button_secondary_background_fill="#FFFFFF", button_secondary_background_fill_hover=CREAM,
         button_secondary_border_color=LINE, button_secondary_text_color=INK, button_secondary_shadow="none",
         button_large_radius="6px", button_medium_radius="6px", button_small_radius="6px",
         link_text_color=INK, link_text_color_hover=ACCENT, accordion_text_color=INK,
@@ -1039,7 +1104,7 @@ def build_app(cases_npz: Path | None, unet_ckpt: Path | None, flow_ckpt: Path | 
             with gr.Accordion("Full tables", open=False, elem_classes=["ctc-accordion"]):
                 gr.Markdown(tables_markdown())
 
-        with gr.Column(elem_id="method", elem_classes=["ctc-section", "ctc-reveal"]):
+        with gr.Column(elem_id="method", elem_classes=["ctc-section", "ctc-section--cream", "ctc-reveal"]):
             gr.HTML(section_head("05", "Method", "How it works",
                                  "From satellite image to storm probability in five steps."), padding=False)
             gr.HTML(method_html(), padding=False)
